@@ -2,11 +2,16 @@
 
 Things to remember about how CulturePulse is set up. No passwords or keys are stored in this file.
 
-_Last updated: November 17, 2026_
+_Last updated: December 1, 2026_
 
 ---
 
 ## Coming up
+
+### Mar 31, 2027: the Anthropic API key expires
+- The live site uses the key **`culturepulse-live`** (made Dec 1, 2026), which **expires Mar 31, 2027**. Anthropic emails a warning 7 days before.
+- The three older keys (`FRESH_culture pulse`, `new_culturepulse`, `culture_pulse`) expire Dec 6, 2026 and are no longer needed.
+- **To replace it:** platform.claude.com → Settings → API keys → **Create key** → choose **Somewhere else** (not "Your own machine") → longest expiry → copy the `sk-ant-…` value (not the `apikey_…` ID). Paste it into Vercel → culturepulse → Settings → Environment Variables → `ANTHROPIC_API_KEY`, save, then **Redeploy**. Also paste it into `ANTHROPIC_API_KEY` in the local `.env` file.
 
 ### Before Dec 30, 2026: update the card Vercel charges
 - The American Express card on Vercel's team billing expires **12/2026**. Vercel bills on the 30th (about $21/month).
