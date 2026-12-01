@@ -70,10 +70,18 @@ _Last updated: December 1, 2026_
 | | Neon branch | Used by |
 |---|---|---|
 | **Production** | `production` (`ep-odd-breeze…`) | the live site, culturepulse-ashy.vercel.app |
-| **Preview** | `preview` (`ep-red-pine…`) | Vercel preview links for branches |
+| **Preview** | `preview` (`ep-little-sun…`, recreated Dec 1, 2026) | Vercel preview links for branches |
 
 - Both live in the **culture pulse** project in your own Neon login. The "Neon × Vercel" login is a different, unused account.
 - Vercel has a separate `DATABASE_URL` and `DIRECT_URL` for **Production** and for **Preview**.
+
+**If preview builds fail with "P1001: Can't reach database server":** the Neon `preview` branch has probably been deleted. (This happened by Dec 1, 2026: Neon gives new branches an "Auto-delete" setting, and the default is 1 day.) Fix:
+1. Neon → culture pulse → Branches → **+** → name `preview`, **Auto-delete: Never**, parent `production`, "Branch data and schema" → Create.
+2. Click **Show password** on the new branch's connection details.
+3. Vercel → culturepulse → Settings → Environment Variables → edit the **Preview** `DATABASE_URL` (the `-pooler` address) and `DIRECT_URL` (same address without `-pooler`) to the new branch's address and password. Leave Production alone.
+4. Redeploy the failed preview.
+
+A preview build can also fail once with `An error occurred in next/font`. That's the build failing to download Google Fonts; redeploying fixes it.
 
 ### Database changes now go through migrations
 - Since Nov 9, 2026, schema changes are saved as files in `prisma/migrations/` and applied automatically on every deploy.
