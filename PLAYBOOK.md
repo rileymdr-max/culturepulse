@@ -2,7 +2,7 @@
 
 How the site is built, where its data comes from, how the scores work, what it runs on, and how to change it.
 
-_Last updated: November 19, 2026_
+_Last updated: December 1, 2026_
 
 > **This is a living document.** Every change to the site should update the matching section here, and add a line to the [Change log](#9-change-log) at the bottom. Claude is instructed to do this automatically (see `CLAUDE.md`). No passwords or keys go in this file.
 
@@ -47,7 +47,7 @@ It's organised in five layers:
 | Screen | Path | What it does |
 |---|---|---|
 | Home / Discover | `/dashboard` | Type a subculture or idea → live scrape + AI profile ("Discover search") |
-| Subculture library | `/dashboard/subcultures` | Saved subculture profiles (pre-built + custom), shown as cards with a category icon, Live data / Draft tags (Live data = the profile has been checked against a real scrape) and logos of each profile's main platforms, plus at-a-glance tiles (profiles, categories, live data, picks) and icon category filters. Without full-library access, locked profiles show a teaser and can be unlocked with a "pick". Each profile (`/dashboard/subcultures/[slug]`) opens as a visual page: bold lead line, at-a-glance tiles (main platforms, moments, icons, terms), live-signal panel when monitored, a **Live snapshot** card (what the last scrape found on each platform, plus the top posts) for profiles with live data, jump links, and numbered card sections for language, moments, icons (sentiment-coloured), platforms (logos), psychographics, brand fit and media sources |
+| Subculture library | `/dashboard/subcultures` | Saved subculture profiles (pre-built + custom), shown as cards with a category icon, Live data / Draft tags (Live data = the profile has been checked against a real scrape) and logos of each profile's main platforms, plus at-a-glance tiles (profiles, categories, live data, picks) and icon category filters. Without full-library access, locked profiles show a teaser and can be unlocked with a "pick". Each profile (`/dashboard/subcultures/[slug]`) opens as a visual page: bold lead line, at-a-glance tiles (main platforms, moments, icons, terms), live-signal panel when monitored, a **Live snapshot** card (what the last scrape found on each platform, plus the top posts) for profiles with live data, jump links, and numbered card sections for language, moments, icons (sentiment-coloured), platforms (logos), **top creators** (up to 5 per platform, when a creator scan has run; §3.3b), psychographics, brand fit and media sources |
 | Signal Board (Monitors) | `/dashboard/monitors` | Watched subcultures with Breakout Scores; "Run all now" |
 | Briefs | `/dashboard/briefs` | AI content briefs. The list shows urgency filter tiles (All / 🔥 Act now / This week / Monitor) and a card per brief with its urgency, first line of "The moment", subculture, velocity and platform logos. Each brief opens as a visual page: urgency sticker, at-a-glance tiles (window, velocity, angle and platform counts), jump links, and colour-coded cards with real platform logos (Simple Icons, `components/platform-logo.tsx`) for the moment, angles (with a yellow "Example" box), platforms and brand fit. Layout lives in `components/brief-view.tsx`; "Copy as text" still gives the plain version |
 | Brand Audit | `/dashboard/brand-audit` | Enter a brand's social handles → its "subculture DNA" + new discoveries. "Your brands" lists saved brands (removing one frees a brand slot); "Download PDF" prints the report |
@@ -189,14 +189,48 @@ The card ends with a line saying how many official/press posts were left out and
 
 | What | Detail |
 |---|---|
-| How to run | `npm run refresh:subcultures` (all approved profiles not refreshed in the last 30 days). `-- --only=slug` does one profile. `-- --snapshot-only` replaces the Live snapshot but leaves the profile text alone. `-- --new-plan` rebuilds the search plan (e.g. if a profile looks in the wrong places) |
+| How to run | `npm run refresh:subcultures` (all approved profiles not refreshed in the last 30 days). `-- --only=slug` does one profile. `-- --snapshot-only` replaces the Live snapshot but leaves the profile text alone. `-- --new-plan` rebuilds the search plan (e.g. if a profile looks in the wrong places). A full refresh also runs the creator scan (§3.3b); `-- --no-creators` skips it |
 | Time window | Last 14 days (§3.1). The snapshot card says "Posts from the 14 days before [date]" |
 | Safety | If fewer than 2 platforms return data, the profile is left unchanged. Name, slug and category never change. If Claude leaves a field out when updating a profile, the old value is kept |
-| Cost and time | Roughly $1 per profile for the snapshot (more searches, the poster check and fan comments), plus about $0.30–0.50 if the profile text is also updated. About 1–2 minutes each, two at a time. All 62 profiles: roughly $65–90 and about an hour |
+| Cost and time | Roughly $1 per profile for the snapshot (more searches, the poster check and fan comments), about $1 for the creator scan (§3.3b), plus about $0.30–0.50 if the profile text is also updated. About 3–4 minutes each (the creator scan is the slow part; it runs alongside the snapshot), two at a time. All 62 profiles: roughly $130–155 and about 2 hours |
 | How often | Every 1–3 months is enough. Monitored subcultures already get fresh data on their own |
 | Backup | Before the first run (2026-11-19) every profile was saved to `research/library-backup-2026-11-19.json` (local only, not in git) |
 
 Code: `lib/fan-snapshot.ts` (plan, scrape, poster check, fan comments), `lib/subculture-refresh.ts`, `scripts/refresh-subcultures.ts`, `lib/reddit-communities.ts`. New custom profiles saved from Discover search still use the simpler §3.1 search and get the Live data tag when their scrape returned data.
+
+### 3.3b Top creators (library profiles)
+
+Each library profile can show a **Top creators** section: up to 5 independent creators per platform with the most engagement per post over the **last 90 days**. Code: `lib/creator-scan.ts`.
+
+| Step | What happens |
+|---|---|
+| 1. Find | A separate search from the snapshot, using the same search plan: TikTok (video search, last 3 months), YouTube (past year, by relevance), Instagram (**popular reels** for a fan hashtag and a fan phrase) and X (top posts, last 90 days) |
+| 2. Leave out | Official accounts, cast/talent, brands and press, using the same Claude poster check as the snapshot |
+| 3. Shortlist | The 8 accounts per platform with the most engagement in what the search found |
+| 4. Profile check | Each shortlisted account's own page is scraped: follower count and their latest posts (TikTok 12, YouTube 10, Instagram 12, X up to 20) |
+| 5. Topic check | Claude (Sonnet) reads each creator's bio and recent posts, drops anyone who doesn't regularly post about the subculture, and writes a few words on what they make |
+| 6. Rank | Average engagement per post (§5.10); top 5 per platform are kept |
+
+| Platform | Actor (find) | Actor (profile check) |
+|---|---|---|
+| TikTok | `clockworks/tiktok-scraper` (search) | `clockworks/tiktok-scraper` (profiles) |
+| YouTube | `streamers/youtube-scraper` (search) | `streamers/youtube-scraper` (channel pages) |
+| Instagram | `apify/instagram-search-scraper` (popular reels) | `apify/instagram-scraper` ("details": followers + latest 12 posts) |
+| X | `apidojo/tweet-scraper` (top posts) | `apidojo/tweet-scraper` (each account's own posts) |
+
+**Why Instagram now works:** the snapshot's Instagram hashtag feed only shows posts that are minutes old, with no likes yet. The creator scan finds people through Instagram's *popular reels* search instead, then reads each creator's own recent posts, which have had days to collect likes. Posts under 2 days old are left out of every platform's averages for the same reason. (The Live snapshot's Instagram tile still uses the hashtag feed.)
+
+**Reddit is left out:** Reddit posters have no follower counts or creator pages to rank.
+
+A platform with no creators who pass the topic check is simply not shown (e.g. Sourdough has none on X). If a creator's page can't be scraped, they're ranked on the posts the search found and marked "Based only on the posts our search found".
+
+| What | Detail |
+|---|---|
+| How to run | Comes with every full refresh. To add creators without touching the rest: `npm run refresh:subcultures -- --creators-only` (every profile with a snapshot but no creators list, or one older than 30 days); add `--only=slug` for one profile |
+| Cost and time | About $1 per profile, 3–4 minutes. All 62 profiles: about $60–70 |
+| Where it's saved | Inside the profile's Live snapshot data (`signalData.creators`); no database change |
+| Used by Claude | A full refresh passes the creators list to Claude, so real creator names can feed the profile's Icons and Media sources |
+| New profiles | Profiles saved from Discover search don't get a creators list straight away (the scan takes too long for a web request). They get one at their next library refresh |
 
 ### 3.4 What's *not* live
 
@@ -207,7 +241,7 @@ Code: `lib/fan-snapshot.ts` (plan, scrape, poster check, fan comments), `lib/sub
 
 ## 4. How Claude (AI) is used
 
-AI calls use model **`claude-opus-5-5`**, except the library snapshot's poster check, which uses the faster, cheaper **`claude-sonnet-5-5`**. All use the `ANTHROPIC_API_KEY` stored in Vercel. Each call uses a "tool" schema so Claude returns structured data, not free text.
+AI calls use model **`claude-opus-5-5`**, except the library snapshot's poster check and the creator topic check, which use the faster, cheaper **`claude-sonnet-5-5`**. All use the `ANTHROPIC_API_KEY` stored in Vercel. Each call uses a "tool" schema so Claude returns structured data, not free text.
 
 | Feature | File | Input | Output |
 |---|---|---|---|
@@ -215,6 +249,7 @@ AI calls use model **`claude-opus-5-5`**, except the library snapshot's poster c
 | **Library refresh** | `lib/subculture-generator.ts` → `refreshSubcultureProfile` (adaptive thinking) | An existing profile + a fresh scrape (§3.3a) | The same profile, updated: keeps what's still accurate, adds real terms, hashtags, communities, creators and moments from the scrape, drops what's outdated |
 | **Snapshot search plan** | `lib/fan-snapshot.ts` → `buildSearchPlan` (adaptive thinking) | A library profile | Where its fans talk on each platform + the official/press accounts to leave out (§3.3a). Built once per profile |
 | **Snapshot poster check** | `lib/fan-snapshot.ts` → `findOfficialAccounts` (Sonnet) | Everyone who posted in a snapshot scrape | Which accounts are official, cast/talent or press, and which posts are off-topic, so the snapshot counts fans only |
+| **Creator topic check** | `lib/creator-scan.ts` → `topicCheck` (Sonnet) | Shortlisted creators' bios and recent posts (§3.3b) | Which creators really post about the subculture, plus a few words on what each makes |
 | **Brand Audit** | `lib/brand-audit.ts` (adaptive thinking) | Communities/topics from §3.2 | Audience summary, 5–8 matched subcultures with **match %**, newly discovered subcultures, platforms, themes |
 | **Content brief** | `lib/content-intelligence.ts` (adaptive thinking) | Subculture profile + (if from a monitor) its Acceleration Signal and top posts | Headline, **urgency**, moment summary, content angles, platform strategy, brand fit |
 
@@ -283,6 +318,16 @@ Code: `lib/similarity.ts`. 0–100 = 40% topic overlap (shared trending topics) 
 ### 5.9 Google Trends direction
 
 Monitors: average of the latest 4 weeks vs. the first 4 weeks of the year: >15% higher = rising, >15% lower = declining. Discover search and library snapshots (14-day window): last full week vs. the week before, same 15% thresholds.
+
+### 5.10 Top creators ranking
+
+Code: `lib/creator-scan.ts`. For each creator, only their own posts from the last 90 days that are at least 2 days old count.
+
+| Number | How it's worked out |
+|---|---|
+| **Avg engagement** (the ranking) | (likes + comments + shares/reposts) ÷ number of posts. Ranked within each platform only, since a TikTok like and a YouTube like aren't comparable |
+| Avg views | Views ÷ posts (TikTok, YouTube, Instagram reels, X) |
+| Engagement rate | Avg engagement ÷ followers. Can pass 100% when one post goes viral beyond a small creator's following |
 
 ---
 
@@ -453,6 +498,7 @@ Newest first. One line per change that affects anything in this playbook.
 
 | Date | Change |
 |---|---|
+| 2026-12-01 | Library profiles get a **Top creators** section: up to 5 independent creators per platform (TikTok, Instagram, YouTube, X) ranked by average engagement per post over 90 days, with followers, views, engagement rate and what they make. Instagram now works properly for creators: found through its "popular reels" search and measured on posts old enough to have their likes. Comes with each refresh (~$1 more per profile) or on its own with `--creators-only`. Tested on Sourdough and Sneakerheads. |
 | 2026-11-19 | Library Live snapshots now listen to fans only. Claude plans where each subculture's fans talk (fan subreddits, fan hashtags, discussion phrases), and posts by the shows, brands, cast and press are left out. The comments on their posts are kept instead, as "Fans on official & press posts". Tested on Reality TV, Console Gaming and Surf (e.g. Reality TV TikTok: 0 → 61 fan videos). |
 | 2026-11-19 | Fixed a crash on Console Gaming's page (a profile update had dropped a list). Profile updates now keep any field Claude leaves out. |
 | 2026-11-19 | Live snapshot: Reddit "top communities" now favour subreddits named after the subculture and ones with several posts, instead of whichever had the single most popular post (Sneakerheads showed r/1000lbsisters; now r/Sneakers). Off-topic one-post subreddits and their posts are hidden. Applies to existing snapshots straight away. |

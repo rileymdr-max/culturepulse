@@ -5,7 +5,7 @@ import { MONITOR_REFRESH_COPY } from "@/lib/monitor-schedule";
 import {
   ArrowLeft, ArrowRight, Bell, Check, Loader2, FileText, TrendingUp, TrendingDown, Minus, Lock, Plus,
   Hash, MessageSquareQuote, Footprints, CalendarClock, Users, Star, Swords, Heart, Compass,
-  Target, TriangleAlert, Network, Newspaper, Podcast, Youtube, BookOpen, Globe, Radio, Layers, Activity,
+  Target, TriangleAlert, Network, Newspaper, Podcast, Youtube, BookOpen, Globe, Radio, Layers, Activity, BadgeCheck,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -20,7 +20,7 @@ import { PlatformLogos, PlatformLogoRow, platformIcons } from "@/components/plat
 import { useSubculture, usePickSubculture, type LibraryAccessInfo, type SubcultureFull, type SubcultureSummary } from "@/hooks/use-subcultures";
 import { useMonitors, useCreateMonitor, type MonitorData } from "@/hooks/use-monitors";
 import { useCreateBrief, useBriefs } from "@/hooks/use-briefs";
-import type { SubcultureSignalData } from "@/lib/types/subculture";
+import type { CreatorEntry, CreatorsSnapshot, SubcultureSignalData } from "@/lib/types/subculture";
 import { rankCommunities, topicWords } from "@/lib/reddit-communities";
 
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}%`;
@@ -269,6 +269,76 @@ function LiveSnapshot({ data, topic }: { data: SubcultureSignalData; topic: stri
   );
 }
 
+// Top creators ───────────────────────────────────────────────────────────────
+
+const CREATOR_PLATFORMS = [
+  { key: "tiktok", label: "TikTok" },
+  { key: "instagram", label: "Instagram" },
+  { key: "youtube", label: "YouTube" },
+  { key: "twitter", label: "X" },
+] as const;
+
+const pct = (r: number) => (r < 0.001 ? "<0.1%" : `${r >= 0.1 ? Math.round(r * 100) : (r * 100).toFixed(1)}%`);
+
+function CreatorRow({ c, rank, at }: { c: CreatorEntry; rank: number; at: boolean }) {
+  const handle = at ? `@${c.handle}` : c.handle; // YouTube channels are names, not @handles
+  const facts = [
+    c.followers ? `${compact(c.followers)} followers` : null,
+    c.avg_views ? `${compact(c.avg_views)} avg views` : null,
+    c.engagement_rate !== undefined ? `${pct(c.engagement_rate)} engagement rate` : null,
+  ].filter(Boolean).join(" · ");
+  return (
+    <li className="flex min-w-0 gap-3 py-3 first:pt-0 last:pb-0">
+      <span className={cn(D, "w-5 shrink-0 text-lg leading-6 tabular-nums text-muted-foreground")}>{rank}</span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-3">
+          <a href={c.url} target="_blank" rel="noopener noreferrer" className="group min-w-0">
+            <span className="flex items-center gap-1 font-semibold leading-6 group-hover:text-primary">
+              <span className="truncate">{c.name ?? handle}</span>
+              {c.verified && <BadgeCheck className="h-4 w-4 shrink-0 text-primary" aria-label="Verified" />}
+            </span>
+            {c.name && <span className="block truncate text-xs text-muted-foreground">{handle}</span>}
+          </a>
+          <span className="shrink-0 text-right">
+            <span className={cn(D, "block text-lg leading-6 tabular-nums")}>{compact(c.avg_engagement)}</span>
+            <span className="block text-[11px] leading-tight text-muted-foreground">avg engagement</span>
+          </span>
+        </div>
+        {c.about && <p className="mt-1 text-sm leading-snug">{c.about}</p>}
+        {facts && <p className="mt-1 text-xs text-muted-foreground">{facts}</p>}
+        {c.basis === "search" && <p className="mt-0.5 text-[11px] text-muted-foreground">Based only on the posts our search found</p>}
+      </div>
+    </li>
+  );
+}
+
+/** Independent creators with the most engagement per post, by platform. */
+function TopCreators({ data }: { data: CreatorsSnapshot }) {
+  const lists = CREATOR_PLATFORMS.filter((p) => (data[p.key]?.length ?? 0) > 0);
+  const when = new Date(data.scanned_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return (
+    <div>
+      <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {lists.map((p) => (
+          <li key={p.key} className={cn(BOX, "bg-card p-5")}>
+            <p className={cn(EYEBROW, "flex items-center gap-1.5 text-foreground")}>
+              <PlatformLogos platform={p.label} className="h-3.5 w-3.5" />{p.label}
+            </p>
+            <ol className="mt-4 divide-y divide-foreground/15">
+              {data[p.key]!.map((c, i) => <CreatorRow key={c.handle} c={c} rank={i + 1} at={p.key !== "youtube"} />)}
+            </ol>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+        Independent creators only; the subject itself, brands and press are left out. Engagement is likes + comments + shares,
+        averaged over each creator&rsquo;s own posts from the {data.window_days} days before {when} (posts under 2 days old aren&rsquo;t counted yet).
+        Engagement rate is that average ÷ followers.
+      </p>
+    </div>
+  );
+}
+
 // Live signal ────────────────────────────────────────────────────────────────
 
 const SIGNAL_PLATFORM_LABEL: Record<string, string> = {
@@ -411,6 +481,7 @@ const JUMP = [
   { id: "moments", label: "Moments" },
   { id: "icons", label: "Icons" },
   { id: "platforms", label: "Platforms" },
+  { id: "creators", label: "Creators" },
   { id: "mindset", label: "Mindset" },
   { id: "brand-fit", label: "Brand fit" },
   { id: "media", label: "Media" },
@@ -466,7 +537,10 @@ export default function SubcultureDetailPage() {
   const generate = () => createBrief({ subcultureId: s.id, monitorId: existingMonitor?.id });
   const primaryPlatforms = s.platforms.filter((p) => p.engagement_level === "primary").map((p) => p.platform);
   const [lead, rest] = splitLead(s.description);
-  const jump = JUMP.filter((j) => j.id !== "media" || s.mediaSources.length > 0);
+  const creators = s.signalData?.creators;
+  const hasCreators = CREATOR_PLATFORMS.some((p) => (creators?.[p.key]?.length ?? 0) > 0);
+  const jump = JUMP.filter((j) => (j.id !== "media" || s.mediaSources.length > 0) && (j.id !== "creators" || hasCreators));
+  const after = hasCreators ? 1 : 0; // section numbers after Creators shift by one
 
   return (
     <Shell>
@@ -645,8 +719,15 @@ export default function SubcultureDetailPage() {
           </ul>
         </Section>
 
+        {/* Top creators */}
+        {hasCreators && creators && (
+          <Section id="creators" n={5} title="Top creators" meta={`last ${creators.window_days} days`}>
+            <TopCreators data={creators} />
+          </Section>
+        )}
+
         {/* Psychographics */}
-        <Section id="mindset" n={5} title="Psychographics">
+        <Section id="mindset" n={5 + after} title="Psychographics">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <Panel strong icon={Star} label="Who they look up to" tone="bg-accent/60">
               <p className="leading-relaxed">{s.psychographics.hero}</p>
@@ -664,7 +745,7 @@ export default function SubcultureDetailPage() {
         </Section>
 
         {/* Brand fit + adjacent */}
-        <Section id="brand-fit" n={6} title="Brand fit">
+        <Section id="brand-fit" n={6 + after} title="Brand fit">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <Panel strong icon={Target} label="Industries that fit" tone="bg-accent/60">
               <Chips items={s.brandFitSignals?.fit_industries} chip="border-[1.5px] border-foreground bg-card text-foreground" />
@@ -682,7 +763,7 @@ export default function SubcultureDetailPage() {
 
         {/* Media */}
         {s.mediaSources.length > 0 && (
-          <Section id="media" n={7} title="Media sources" meta={`${s.mediaSources.length} source${s.mediaSources.length !== 1 ? "s" : ""}`}>
+          <Section id="media" n={7 + after} title="Media sources" meta={`${s.mediaSources.length} source${s.mediaSources.length !== 1 ? "s" : ""}`}>
             <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {s.mediaSources.map((m) => {
                 const Icon = mediaIcon(m.type);

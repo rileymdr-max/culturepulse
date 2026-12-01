@@ -718,6 +718,18 @@ export function buildSignalContext(signals: SubcultureSignalData): string {
     lines.push("");
   }
 
+  if (signals.creators) {
+    const c = signals.creators;
+    lines.push(`TOP INDEPENDENT CREATORS (last ${c.window_days} days, by average engagement per post)`);
+    for (const [platform, label] of [["tiktok", "TikTok"], ["youtube", "YouTube"], ["instagram", "Instagram"], ["twitter", "X"]] as const) {
+      for (const e of c[platform] ?? []) {
+        const followers = e.followers ? `, ${e.followers.toLocaleString()} followers` : "";
+        lines.push(`  • ${label}: ${e.name ? `${e.name} ` : ""}@${e.handle}${followers} — ${e.about ?? ""} (${e.avg_engagement.toLocaleString()} avg engagement)`);
+      }
+    }
+    lines.push("");
+  }
+
   const platformsFound = [
     signals.reddit && "Reddit",
     signals.tiktok && "TikTok",
