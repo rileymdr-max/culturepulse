@@ -5,6 +5,7 @@ import { computeAccelerationSignal, type SnapshotLike } from "@/lib/acceleration
 import { sendBreakoutAlert } from "@/lib/email";
 import { getEffectivePlan, getPlan } from "@/lib/plans";
 import type { Monitor, Subculture } from "@prisma/client";
+import type { TwitchCategory } from "@/lib/types/subculture";
 
 /**
  * Simplified score for a single stream of engagement values (newest first).
@@ -43,8 +44,27 @@ export async function runMonitor(monitor: MonitorWithSubculture): Promise<void> 
     .filter((p): p is { url: string; postedAt: string } => Boolean(p?.url && p?.postedAt))
     .slice(0, 20);
 
+  // Twitch: keep tracking the categories the last run found, so the score
+  // compares the same streams run to run (Claude only picks on the first run,
+  // or again if the last run found nothing).
+  const prevTwitch = monitor.platforms.includes("twitch")
+    ? await prisma.monitorSnapshot.findFirst({
+        where: { monitorId: monitor.id, platform: "twitch" },
+        orderBy: { capturedAt: "desc" },
+        select: { topPosts: true },
+      })
+    : null;
+  const prevCategories = new Map<string, TwitchCategory>();
+  for (const p of Array.isArray(prevTwitch?.topPosts) ? prevTwitch.topPosts : []) {
+    const c = p as { category?: string; categorySpecific?: boolean };
+    if (c?.category) prevCategories.set(c.category, { name: c.category, specific: Boolean(c.categorySpecific) });
+  }
+
+  // Only scrape the platforms this monitor tracks.
   const [signals, instagramEngagement] = await Promise.all([
-    enrichSubcultureWithSignals(query),
+    enrichSubcultureWithSignals(query, monitor.platforms, {
+      twitchCategories: prevCategories.size ? Array.from(prevCategories.values()) : undefined,
+    }),
     recheckInstagramEngagement(prevPosts),
   ]);
 
@@ -125,6 +145,36 @@ export async function runMonitor(monitor: MonitorWithSubculture): Promise<void> 
     add("instagram", i.posts_found, instagramEngagement ?? -1, posts, 20);
   }
 
+  if (signals.bluesky && wants("bluesky")) {
+    const b = signals.bluesky;
+    add(
+      "bluesky",
+      b.posts_found,
+      b.total_engagement,
+      b.top_posts.map((p) => ({ title: p.text, url: p.url, score: p.engagement }))
+    );
+  }
+
+  if (signals.twitch && wants("twitch")) {
+    // engagement = live viewers across the matched streams at run time.
+    // Every category is saved on topPosts so the next run reuses it.
+    const t = signals.twitch;
+    const specific = new Map(t.categories.map((c) => [c.name, c.specific]));
+    const posts = t.top_streams.map((s) => ({
+      title: `${s.streamer}: ${s.title}`,
+      url: s.url,
+      score: s.viewers,
+      category: s.category,
+      categorySpecific: specific.get(s.category) ?? false,
+    }));
+    for (const c of t.categories) {
+      if (!posts.some((p) => p.category === c.name)) {
+        posts.push({ title: c.name, url: `https://www.twitch.tv/directory/category/${encodeURIComponent(c.name)}`, score: 0, category: c.name, categorySpecific: c.specific });
+      }
+    }
+    add("twitch", t.streams_found, t.total_viewers, posts, 10);
+  }
+
   if (signals.trends && wants("trends")) {
     // Trends has no posts: postCount holds search interest (0–100) so velocity
     // still tracks it, and topPosts holds related searches.
@@ -157,7 +207,7 @@ export async function runMonitor(monitor: MonitorWithSubculture): Promise<void> 
     where: { monitorId: monitor.id },
     select: { platform: true, postCount: true, engagement: true, capturedAt: true, topPosts: true },
     orderBy: { capturedAt: "desc" },
-    take: 60, // ~10 runs across six platforms
+    take: 80, // ~10 runs across eight platforms
   });
 
   const signal = computeAccelerationSignal(existing);
@@ -199,7 +249,7 @@ export async function runMonitor(monitor: MonitorWithSubculture): Promise<void> 
   }
 }
 
-/** Max monitors scraped at once. Each runs up to 5 Apify actors, so 4 → ≤20 concurrent Apify runs. */
+/** Max monitors scraped at once. Each runs up to 9 Apify actors, so 4 → ≤36 concurrent Apify runs. */
 export const MONITOR_CONCURRENCY = 4;
 /**
  * Stop starting new monitors after this long. A monitor takes at most ~105s

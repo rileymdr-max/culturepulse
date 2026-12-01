@@ -126,6 +126,49 @@ export interface InstagramSignal {
   scraped_at: string;
 }
 
+export interface BlueskyPost {
+  text: string;
+  url: string;
+  /** likes + 2 × (reposts + quotes) + replies, same weighting as X */
+  engagement: number;
+  author?: string;
+}
+
+export interface BlueskySignal {
+  posts_found: number;
+  top_posts: BlueskyPost[];
+  total_engagement: number;
+  /** Posts the search returned that Claude dropped as off-topic, adult or official. */
+  removed?: number;
+  scraped_at: string;
+}
+
+export interface TwitchStream {
+  title: string;
+  url: string;
+  /** Live viewers when scraped */
+  viewers: number;
+  streamer: string;
+  followers?: number;
+  category: string;
+}
+
+/** A Twitch category; specific=false for broad ones ("Food & Drink") whose streams get a relevance check. */
+export interface TwitchCategory {
+  name: string;
+  specific: boolean;
+}
+
+export interface TwitchSignal {
+  /** Twitch categories (games or topics like "Retro") matched to this community that had live streams. */
+  categories: TwitchCategory[];
+  streams_found: number;
+  /** Live viewers across the matched streams at the moment of the scrape (not a time window). */
+  total_viewers: number;
+  top_streams: TwitchStream[];
+  scraped_at: string;
+}
+
 export interface TrendsSignal {
   interest_score: number;    // 0–100 current relative search volume
   trend: "rising" | "stable" | "declining";
@@ -139,6 +182,8 @@ export interface SubcultureSignalData {
   twitter?: TwitterSignal;
   youtube?: YouTubeSignal;
   instagram?: InstagramSignal;
+  bluesky?: BlueskySignal;
+  twitch?: TwitchSignal;
   trends?: TrendsSignal;
   enriched_at: string;
   /** Posts/videos are limited to this many days back (library + Discover). Unset on old scrapes and monitors. */
@@ -196,6 +241,8 @@ export interface SearchPlan {
   youtube_queries: string[];
   instagram_hashtags: string[];
   trends_term: string;
+  /** Exact Twitch category names where this community streams; empty/absent = not on Twitch. Older plans lack it. */
+  twitch_categories?: TwitchCategory[];
   /** Handles/names of the shows, brands, networks, teams, cast, talent and press outlets to leave out. */
   official_accounts: string[];
   created_at: string;

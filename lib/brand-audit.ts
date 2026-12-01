@@ -319,7 +319,7 @@ function getMockAudit(handle: string): BrandAuditResult {
 
 export async function runBrandAudit(
   handles: HandleMap,
-  platform: "all" | "twitter" | "instagram" | "tiktok" | "reddit" | "youtube" | "pinterest" = "all",
+  platform: "all" | "twitter" | "instagram" | "tiktok" | "reddit" | "youtube" | "pinterest" | "bluesky" = "all",
   excludedPlatforms: string[] = []
 ): Promise<BrandAuditResult> {
   const normalized = handles.default.replace(/^[@u\/]+/, "").toLowerCase();

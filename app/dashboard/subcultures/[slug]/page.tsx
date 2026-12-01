@@ -138,7 +138,7 @@ type SnapshotItem = { platform: string; title: string; url: string; meta: string
 function LiveSnapshot({ data, topic }: { data: SubcultureSignalData; topic: string[] }) {
   const tiles: { platform: string; value: string; label: string; detail?: string }[] = [];
   const items: SnapshotItem[] = [];
-  const { reddit, tiktok, twitter, youtube, instagram, trends } = data;
+  const { reddit, tiktok, twitter, youtube, instagram, bluesky, twitch, trends } = data;
 
   if (reddit) {
     // Only on-topic communities (see lib/reddit-communities.ts) — and only their
@@ -171,6 +171,18 @@ function LiveSnapshot({ data, topic }: { data: SubcultureSignalData; topic: stri
   if (instagram) {
     tiles.push({ platform: "Instagram", value: String(instagram.posts_found), label: "posts",
       detail: instagram.posts_per_day ? `~${instagram.posts_per_day}/day` : instagram.top_hashtags.slice(0, 2).join(" ") });
+  }
+  if (bluesky) {
+    tiles.push({ platform: "Bluesky", value: compact(bluesky.total_engagement), label: "engagement",
+      detail: `${bluesky.posts_found} posts` });
+    bluesky.top_posts.slice(0, 2).forEach((p) => items.push({ platform: "Bluesky", title: p.text, url: p.url,
+      meta: `${p.author ? `@${p.author} · ` : ""}${compact(p.engagement)} engagement`, weight: p.engagement }));
+  }
+  if (twitch) {
+    tiles.push({ platform: "Twitch", value: compact(twitch.total_viewers), label: "watching live",
+      detail: `${twitch.streams_found} streams · ${twitch.categories.map((c) => c.name).join(", ")}` });
+    twitch.top_streams.slice(0, 2).forEach((s) => items.push({ platform: "Twitch", title: s.title, url: s.url,
+      meta: `${s.streamer} · ${compact(s.viewers)} viewers`, weight: s.viewers }));
   }
   if (trends) {
     tiles.push({ platform: "Google Trends", value: `${trends.interest_score}/100`, label: `search interest · ${trends.trend}`,
@@ -342,7 +354,8 @@ function TopCreators({ data }: { data: CreatorsSnapshot }) {
 // Live signal ────────────────────────────────────────────────────────────────
 
 const SIGNAL_PLATFORM_LABEL: Record<string, string> = {
-  reddit: "Reddit", twitter: "X", tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", trends: "Google Trends",
+  reddit: "Reddit", twitter: "X", tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram",
+  bluesky: "Bluesky", twitch: "Twitch", trends: "Google Trends",
 };
 
 function LiveSignal({ monitor }: { monitor: MonitorData }) {

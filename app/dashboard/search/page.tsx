@@ -46,13 +46,15 @@ function saveRecent(prompt: string) {
 
 // ─── Source badge ─────────────────────────────────────────────────────────────
 
-function SourceBadge({ source }: { source: "reddit" | "tiktok" | "twitter" | "youtube" | "instagram" | "trends" | "ai" }) {
+function SourceBadge({ source }: { source: "reddit" | "tiktok" | "twitter" | "youtube" | "instagram" | "bluesky" | "twitch" | "trends" | "ai" }) {
   const configs = {
     reddit:    { label: "Reddit",         cls: "text-orange-500 bg-orange-500/10 border-orange-500/20" },
     tiktok:    { label: "TikTok",         cls: "text-pink-500 bg-pink-500/10 border-pink-500/20" },
     twitter:   { label: "Twitter / X",    cls: "text-sky-500 bg-sky-500/10 border-sky-500/20" },
     youtube:   { label: "YouTube",        cls: "text-red-500 bg-red-500/10 border-red-500/20" },
     instagram: { label: "Instagram",      cls: "text-purple-500 bg-purple-500/10 border-purple-500/20" },
+    bluesky:   { label: "Bluesky",        cls: "text-teal-600 bg-teal-500/10 border-teal-500/20" },
+    twitch:    { label: "Twitch",         cls: "text-violet-600 bg-violet-500/10 border-violet-500/20" },
     trends:    { label: "Google Trends",  cls: "text-green-500 bg-green-500/10 border-green-500/20" },
     ai:        { label: "AI Analysis",    cls: "text-primary bg-primary/10 border-primary/20" },
   };
@@ -67,7 +69,7 @@ function SourceBadge({ source }: { source: "reddit" | "tiktok" | "twitter" | "yo
 // ─── Live signal panel ────────────────────────────────────────────────────────
 
 function SignalPanel({ signals }: { signals: SubcultureSignalData }) {
-  const hasAny = signals.reddit || signals.tiktok || signals.twitter || signals.youtube || signals.instagram || signals.trends;
+  const hasAny = signals.reddit || signals.tiktok || signals.twitter || signals.youtube || signals.instagram || signals.bluesky || signals.twitch || signals.trends;
   if (!hasAny) return null;
 
   return (
@@ -163,6 +165,31 @@ function SignalPanel({ signals }: { signals: SubcultureSignalData }) {
             </p>
             <p className="text-[10px] text-muted-foreground truncate">
               {signals.instagram.top_hashtags.slice(0, 3).join("  ")}
+            </p>
+          </div>
+        )}
+        {signals.bluesky && (
+          <div className="rounded-md bg-background border border-teal-500/15 p-2.5 space-y-1">
+            <SourceBadge source="bluesky" />
+            <p className="text-base font-bold text-foreground leading-none mt-1.5">
+              {signals.bluesky.posts_found}
+            </p>
+            <p className="text-[10px] text-muted-foreground">
+              posts · {signals.bluesky.total_engagement.toLocaleString()} engagement
+            </p>
+          </div>
+        )}
+        {signals.twitch && (
+          <div className="rounded-md bg-background border border-violet-500/15 p-2.5 space-y-1">
+            <SourceBadge source="twitch" />
+            <p className="text-base font-bold text-foreground leading-none mt-1.5">
+              {signals.twitch.total_viewers.toLocaleString()}
+            </p>
+            <p className="text-[10px] text-muted-foreground">
+              watching live · {signals.twitch.streams_found} streams
+            </p>
+            <p className="text-[10px] text-muted-foreground truncate">
+              {signals.twitch.categories.map((c) => c.name).join(", ")}
             </p>
           </div>
         )}
@@ -264,6 +291,50 @@ function SignalPanel({ signals }: { signals: SubcultureSignalData }) {
         </div>
       )}
 
+      {/* Top Bluesky posts */}
+      {signals.bluesky && signals.bluesky.top_posts.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-[10px] font-semibold text-teal-600/80 uppercase tracking-wider">Top Bluesky posts</p>
+          {signals.bluesky.top_posts.slice(0, 3).map((post, i) => (
+            <a key={i} href={post.url} target="_blank" rel="noopener noreferrer" className="flex items-start gap-2 group">
+              <span className="text-[10px] text-muted-foreground/40 mt-0.5 w-3 shrink-0">{i + 1}</span>
+              <div className="flex-1 min-w-0">
+                <p className="text-[11px] text-foreground group-hover:text-teal-600 transition-colors truncate">{post.text}</p>
+                <div className="flex items-center gap-2 mt-0.5">
+                  {post.author && <span className="text-[9px] text-muted-foreground">@{post.author}</span>}
+                  <span className="flex items-center gap-0.5 text-[9px] text-muted-foreground">
+                    <TrendingUp className="h-2 w-2" />{post.engagement}
+                  </span>
+                </div>
+              </div>
+              <ExternalLink className="h-2.5 w-2.5 text-muted-foreground/30 group-hover:text-teal-600/50 shrink-0 mt-0.5 transition-colors" />
+            </a>
+          ))}
+        </div>
+      )}
+
+      {/* Top Twitch streams */}
+      {signals.twitch && signals.twitch.top_streams.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-[10px] font-semibold text-violet-600/80 uppercase tracking-wider">Live on Twitch</p>
+          {signals.twitch.top_streams.slice(0, 3).map((stream, i) => (
+            <a key={i} href={stream.url} target="_blank" rel="noopener noreferrer" className="flex items-start gap-2 group">
+              <span className="text-[10px] text-muted-foreground/40 mt-0.5 w-3 shrink-0">{i + 1}</span>
+              <div className="flex-1 min-w-0">
+                <p className="text-[11px] text-foreground group-hover:text-violet-600 transition-colors truncate">{stream.title}</p>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <span className="text-[9px] text-muted-foreground truncate max-w-[100px]">{stream.streamer}</span>
+                  <span className="flex items-center gap-0.5 text-[9px] text-muted-foreground">
+                    <Eye className="h-2 w-2" />{stream.viewers.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+              <ExternalLink className="h-2.5 w-2.5 text-muted-foreground/30 group-hover:text-violet-600/50 shrink-0 mt-0.5 transition-colors" />
+            </a>
+          ))}
+        </div>
+      )}
+
       {/* Google Trends related queries */}
       {signals.trends && signals.trends.related_queries.length > 0 && (
         <div className="space-y-1">
@@ -324,6 +395,8 @@ function ProfileCard({
     signalData?.twitter   && "Twitter/X",
     signalData?.youtube   && "YouTube",
     signalData?.instagram && "Instagram",
+    signalData?.bluesky   && "Bluesky",
+    signalData?.twitch    && "Twitch",
     signalData?.trends    && "Google Trends",
   ].filter(Boolean);
 
@@ -647,7 +720,7 @@ function DiscoverPageInner() {
         <div>
           <h1 className="text-3xl text-foreground mb-1">Discover Subcultures</h1>
           <p className="text-sm text-muted-foreground">
-            Describe any audience or niche — we scrape Reddit, TikTok, X, YouTube, Instagram and Google Trends in real time, then build a full intelligence profile grounded in live data.
+            Describe any audience or niche — we scrape Reddit, TikTok, X, YouTube, Instagram, Bluesky, Twitch and Google Trends in real time, then build a full intelligence profile grounded in live data.
           </p>
         </div>
 

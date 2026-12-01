@@ -25,7 +25,7 @@ import { getLiveAudience } from "@/lib/platforms/audience-live";
 export const maxDuration = 90;
 
 const handleField = z.string().min(1).max(100).trim();
-const scrapeablePlatform = z.enum(["twitter", "instagram", "tiktok", "reddit", "youtube", "pinterest"]);
+const scrapeablePlatform = z.enum(["twitter", "instagram", "tiktok", "reddit", "youtube", "pinterest", "bluesky"]);
 
 const bodySchema = z.object({
   handles: z.object({
@@ -36,8 +36,9 @@ const bodySchema = z.object({
     reddit: handleField.optional(),
     youtube: handleField.optional(),
     pinterest: handleField.optional(),
+    bluesky: handleField.optional(),
   }),
-  platform: z.enum(["all", "reddit", "twitter", "tiktok", "instagram", "youtube", "pinterest", "facebook", "substack"]),
+  platform: z.enum(["all", "reddit", "twitter", "tiktok", "instagram", "youtube", "pinterest", "bluesky", "facebook", "substack"]),
   excludedPlatforms: z.array(scrapeablePlatform).optional().default([]),
 });
 

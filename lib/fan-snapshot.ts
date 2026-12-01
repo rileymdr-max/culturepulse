@@ -16,7 +16,8 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { runActor } from "./apify";
-import { cleanStrings, enrichTrends, withinWindow } from "./subculture-enricher";
+import { cleanStrings, enrichBluesky, enrichTrends, enrichTwitch, withinWindow } from "./subculture-enricher";
+import { pickTwitchCategories } from "./platform-checks";
 import { nameMatches, rankCommunities, topicWords } from "./reddit-communities";
 import type {
   AudienceCommentThread,
@@ -48,6 +49,16 @@ const PLAN_TOOL = {
       youtube_queries: { type: "array", items: { type: "string" }, description: "Up to 2 YouTube searches that find fan videos (reactions, recaps, reviews, vlogs), not trailers" },
       instagram_hashtags: { type: "array", items: { type: "string" }, description: "Up to 3 Instagram hashtags fans use, without #" },
       trends_term: { type: "string", description: "One Google search term for overall interest, kept whole (e.g. 'reality TV', not 'reality')" },
+      twitch_categories: {
+        type: "array",
+        description: "Up to 2 Twitch categories, spelled exactly as on Twitch, where this subculture's live streams happen: a game (e.g. 'Minecraft') or a topic category ('Retro', 'Music', 'Food & Drink', 'Sports', 'Makers & Crafting'). specific=true if the whole category is about this subculture. Never 'Just Chatting'. Empty if Twitch isn't a real home for it.",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["name", "specific"],
+          properties: { name: { type: "string" }, specific: { type: "boolean" } },
+        },
+      },
       official_accounts: { type: "array", items: { type: "string" }, description: "Up to 40 handles or names to EXCLUDE: the shows, brands, networks, studios, teams, leagues, publishers, the cast/talent/athletes/creators who are the subject, and press/news outlets covering it" },
     },
   },
@@ -98,6 +109,10 @@ export async function buildSearchPlan(profile: SubcultureProfile): Promise<Searc
     youtube_queries: clean(p.youtube_queries, 2),
     instagram_hashtags: clean(p.instagram_hashtags, 3).map((t) => t.replace(/\s+/g, "")),
     trends_term: String(p.trends_term || profile.name).trim(),
+    twitch_categories: (Array.isArray(p.twitch_categories) ? p.twitch_categories : [])
+      .filter((c) => c?.name && !/^just chatting$/i.test(String(c.name).trim()))
+      .slice(0, 2)
+      .map((c) => ({ name: String(c.name).trim(), specific: Boolean(c.specific) })),
     official_accounts: clean(p.official_accounts, 40),
     created_at: new Date().toISOString(),
   };
@@ -387,13 +402,20 @@ export async function scrapeFanSnapshot(
   days: number
 ): Promise<SubcultureSignalData> {
   const now = new Date().toISOString();
-  const [reddit, tiktok, x, youtube, instagram, trends] = await Promise.all([
+  // Plans saved before Twitch was added have no categories: pick once, and the
+  // plan (saved with the snapshot) keeps them for later refreshes.
+  plan.twitch_categories ??= await pickTwitchCategories(profile.name, profile.description);
+  const [reddit, tiktok, x, youtube, instagram, trends, bluesky, twitch] = await Promise.all([
     scrapeReddit(plan, days),
     scrapeTikTok(plan, days),
     scrapeX(plan, days),
     scrapeYouTube(plan, days),
     scrapeInstagram(plan, days),
     enrichTrends(plan.trends_term, days, plan.trends_term).catch(() => undefined),
+    // Bluesky searches the same fan phrases as X, and Claude's relevance check
+    // also drops the plan's official/press accounts.
+    enrichBluesky(profile.name, days, plan.x_queries, plan.official_accounts),
+    enrichTwitch(profile.name, plan.twitch_categories),
   ]);
 
   // Same post can come from two searches.
@@ -490,6 +512,8 @@ export async function scrapeFanSnapshot(
     twitter: twitterSignal,
     youtube: youtubeSignal,
     instagram: instagramSignal,
+    bluesky,
+    twitch,
     trends,
     enriched_at: now,
     window_days: days,

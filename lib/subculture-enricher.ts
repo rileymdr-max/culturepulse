@@ -1,7 +1,8 @@
 /**
  * Subculture signal enricher.
  *
- * Scrapes Reddit, TikTok, and Twitter in parallel using Apify actors,
+ * Scrapes Reddit, TikTok, X, YouTube, Instagram, Bluesky, Twitch and Google
+ * Trends in parallel using Apify actors,
  * then fetches real subreddit subscriber counts via the Reddit public API.
  * Returns structured SubcultureSignalData with per-platform source labels.
  *
@@ -10,6 +11,7 @@
 
 import { runActor } from "@/lib/apify";
 import { rankCommunities, topicWords } from "@/lib/reddit-communities";
+import { filterRelevant, pickTwitchCategories, type TwitchCategoryPick } from "@/lib/platform-checks";
 import type {
   SubcultureSignalData,
   RedditSignal,
@@ -24,6 +26,9 @@ import type {
   InstagramSignal,
   InstagramPost,
   TrendsSignal,
+  BlueskySignal,
+  TwitchSignal,
+  TwitchStream,
 } from "@/lib/types/subculture";
 
 // ─── Keyword extraction ───────────────────────────────────────────────────────
@@ -498,6 +503,185 @@ export async function recheckInstagramEngagement(
   }
 }
 
+// ─── Bluesky ──────────────────────────────────────────────────────────────────
+// lexis-solutions/bluesky-posts-scraper: ~$0.004 a run + ~$0.0009 a post.
+// Bluesky keyword search is loose and can return adult posts, so every post
+// goes through a Claude relevance check (lib/platform-checks.ts) before it counts.
+
+interface ApifyBlueskyPost {
+  text?: string;
+  url?: string;
+  authorUsername?: string;
+  createdAt?: string;
+  likeCount?: number;
+  repostCount?: number;
+  replyCount?: number;
+  quoteCount?: number;
+}
+
+const blueskyEngagement = (p: ApifyBlueskyPost) =>
+  (p.likeCount ?? 0) + 2 * ((p.repostCount ?? 0) + (p.quoteCount ?? 0)) + (p.replyCount ?? 0);
+
+/**
+ * queries: exact search phrases (library snapshots pass the search plan's fan
+ * phrases). Without them: the key words as a quoted phrase, plus the words
+ * joined as a hashtag (#homecoffee). Monitors (no maxAgeDays) look back 7 days.
+ */
+export async function enrichBluesky(
+  query: string,
+  maxAgeDays?: number,
+  queries?: string[],
+  exclude?: string[]
+): Promise<BlueskySignal | undefined> {
+  try {
+    const { primary } = extractKeyTerms(query, !!maxAgeDays);
+    const words = primary.split(" ").filter(Boolean);
+    const searches = queries?.length
+      ? queries.slice(0, 3)
+      : words.length >= 2
+        ? [`"${words.slice(0, 2).join(" ")}"`, `#${words.slice(0, 2).join("")}`]
+        : [primary];
+    const days = maxAgeDays ?? 7;
+    const raw = await runActor<ApifyBlueskyPost>("lexis-solutions/bluesky-posts-scraper", {
+      queries: searches,
+      limit: 25,
+      sort: "top",
+      since: isoDay(days * DAY_MS),
+    }, 45);
+
+    const seen = new Set<string>();
+    const posts = raw.filter((p) => {
+      if (!p.url || !p.text || seen.has(p.url)) return false;
+      if (p.createdAt && !withinWindow(p.createdAt, days)) return false;
+      seen.add(p.url);
+      return true;
+    });
+    if (!posts.length) {
+      console.warn(`[enricher] Bluesky returned no posts for ${searches.join(" / ")}`);
+      return undefined;
+    }
+
+    const keep = await filterRelevant(query, posts.map((p) => ({ text: p.text!, author: p.authorUsername })), {
+      kind: "Bluesky posts",
+      exclude,
+    });
+    const kept = keep.map((i) => posts[i]);
+    if (!kept.length) {
+      console.warn(`[enricher] Bluesky: none of ${posts.length} posts were on-topic for "${query}"`);
+      return undefined;
+    }
+
+    return {
+      posts_found: kept.length,
+      top_posts: [...kept]
+        .sort((a, b) => blueskyEngagement(b) - blueskyEngagement(a))
+        .slice(0, 8)
+        .map((p) => ({
+          text: p.text!.slice(0, 200),
+          url: p.url!,
+          engagement: blueskyEngagement(p),
+          author: p.authorUsername,
+        })),
+      total_engagement: kept.reduce((s, p) => s + blueskyEngagement(p), 0),
+      removed: posts.length - kept.length,
+      scraped_at: new Date().toISOString(),
+    };
+  } catch (err) {
+    console.warn("[enricher] Bluesky scrape failed:", err);
+    return undefined;
+  }
+}
+
+// ─── Twitch ───────────────────────────────────────────────────────────────────
+// automation-lab/twitch-scraper, "streams by game" mode: the live streams in a
+// Twitch category right now (~$0.005 a run + ~$0.0018 a stream). Twitch has no
+// keyword search for content, so Claude first picks the matching categories;
+// communities with no fitting category skip Twitch. Viewers are live counts at
+// scrape time, so there is no time window.
+
+interface ApifyTwitchStream {
+  broadcasterLogin?: string;
+  broadcasterDisplayName?: string;
+  broadcasterFollowers?: number;
+  title?: string;
+  viewersCount?: number;
+  game?: string;
+  url?: string;
+  tags?: string[];
+}
+
+/**
+ * categories: reuse these instead of asking Claude (library search plans and
+ * monitors' previous runs pass them, so the same categories are tracked each time).
+ * Pass [] to skip Twitch entirely.
+ */
+export async function enrichTwitch(
+  query: string,
+  categories?: TwitchCategoryPick[],
+  description?: string
+): Promise<TwitchSignal | undefined> {
+  try {
+    const picks = categories ?? await pickTwitchCategories(query, description);
+    if (!picks.length) return undefined;
+
+    const perCategory = await Promise.all(
+      picks.slice(0, 2).map(async (cat) => {
+        const streams = await runActor<ApifyTwitchStream>("automation-lab/twitch-scraper", {
+          mode: "gameStreams",
+          gameName: cat.name,
+          maxResults: 20,
+          languages: ["EN"],
+        }, 45).catch((err) => {
+          console.warn(`[enricher] Twitch category "${cat.name}" failed:`, String(err).slice(0, 200));
+          return [] as ApifyTwitchStream[];
+        });
+        const valid = streams.filter((s) => s.broadcasterLogin && s.title);
+        if (cat.specific || !valid.length) return { cat, streams: valid };
+        // Broad category ("Food & Drink"): keep only streams about this community.
+        const keep = await filterRelevant(query, valid.map((s) => ({
+          text: `${s.title} [tags: ${(s.tags ?? []).join(", ")}]`,
+          author: s.broadcasterLogin,
+        })), { kind: "Twitch live streams" });
+        return { cat, streams: keep.map((i) => valid[i]) };
+      })
+    );
+
+    const seen = new Set<string>();
+    const streams = perCategory.flatMap((c) => c.streams).filter((s) => !seen.has(s.broadcasterLogin!) && seen.add(s.broadcasterLogin!));
+    if (!streams.length) {
+      console.warn(`[enricher] Twitch found no matching live streams in ${picks.map((p) => p.name).join(", ")}`);
+      return undefined;
+    }
+
+    const topStreams: TwitchStream[] = [...streams]
+      .sort((a, b) => (b.viewersCount ?? 0) - (a.viewersCount ?? 0))
+      .slice(0, 8)
+      .map((s) => ({
+        title: s.title!.slice(0, 150),
+        url: s.url ?? `https://www.twitch.tv/${s.broadcasterLogin}`,
+        viewers: s.viewersCount ?? 0,
+        streamer: s.broadcasterDisplayName ?? s.broadcasterLogin!,
+        followers: s.broadcasterFollowers,
+        category: s.game ?? "",
+      }));
+
+    return {
+      // Only categories that returned streams (Claude can name one that doesn't exist),
+      // under Twitch's own spelling.
+      categories: perCategory
+        .filter((c) => c.streams.length)
+        .map((c) => ({ name: c.streams[0].game || c.cat.name, specific: c.cat.specific })),
+      streams_found: streams.length,
+      total_viewers: streams.reduce((s, x) => s + (x.viewersCount ?? 0), 0),
+      top_streams: topStreams,
+      scraped_at: new Date().toISOString(),
+    };
+  } catch (err) {
+    console.warn("[enricher] Twitch scrape failed:", err);
+    return undefined;
+  }
+}
+
 // ─── Google Trends ────────────────────────────────────────────────────────────
 // Uses the unofficial Google Trends explore + widgetdata APIs.
 // Returns current interest score (0–100), trend direction, and related queries.
@@ -576,7 +760,7 @@ export function cleanStrings<T>(value: T): T {
 
 // ─── Main enricher ────────────────────────────────────────────────────────────
 
-export type SignalPlatform = "reddit" | "tiktok" | "twitter" | "youtube" | "instagram" | "trends";
+export type SignalPlatform = "reddit" | "tiktok" | "twitter" | "youtube" | "instagram" | "bluesky" | "twitch" | "trends";
 
 /**
  * Scrapes live signals for a query. Pass `platforms` to scrape only those
@@ -586,18 +770,20 @@ export type SignalPlatform = "reddit" | "tiktok" | "twitter" | "youtube" | "inst
 export async function enrichSubcultureWithSignals(
   query: string,
   platforms?: readonly string[],
-  opts: { maxAgeDays?: number } = {}
+  opts: { maxAgeDays?: number; twitchCategories?: TwitchCategoryPick[] } = {}
 ): Promise<SubcultureSignalData> {
   const { maxAgeDays } = opts;
   const want = (p: SignalPlatform) => !platforms || platforms.includes(p);
   const skip = Promise.resolve(undefined);
-  const [redditResult, tiktokResult, twitterResult, youtubeResult, instagramResult, trendsResult] =
+  const [redditResult, tiktokResult, twitterResult, youtubeResult, instagramResult, blueskyResult, twitchResult, trendsResult] =
     await Promise.allSettled([
       want("reddit") ? enrichReddit(query, maxAgeDays) : skip,
       want("tiktok") ? enrichTikTok(query, maxAgeDays) : skip,
       want("twitter") ? enrichTwitter(query, maxAgeDays) : skip,
       want("youtube") ? enrichYouTube(query, maxAgeDays) : skip,
       want("instagram") ? enrichInstagram(query) : skip,
+      want("bluesky") ? enrichBluesky(query, maxAgeDays) : skip,
+      want("twitch") ? enrichTwitch(query, opts.twitchCategories) : skip,
       want("trends") ? enrichTrends(query, maxAgeDays) : skip,
     ]);
 
@@ -607,6 +793,8 @@ export async function enrichSubcultureWithSignals(
     twitter: twitterResult.status === "fulfilled" ? twitterResult.value : undefined,
     youtube: youtubeResult.status === "fulfilled" ? youtubeResult.value : undefined,
     instagram: instagramResult.status === "fulfilled" ? instagramResult.value : undefined,
+    bluesky: blueskyResult.status === "fulfilled" ? blueskyResult.value : undefined,
+    twitch: twitchResult.status === "fulfilled" ? twitchResult.value : undefined,
     trends: trendsResult.status === "fulfilled" ? trendsResult.value : undefined,
     enriched_at: new Date().toISOString(),
     ...(maxAgeDays ? { window_days: maxAgeDays } : {}),
@@ -708,6 +896,29 @@ export function buildSignalContext(signals: SubcultureSignalData): string {
     lines.push("");
   }
 
+  if (signals.bluesky) {
+    const bs = signals.bluesky;
+    lines.push(`BLUESKY — ${bs.posts_found} on-topic posts, ${bs.total_engagement.toLocaleString()} total engagement`);
+    if (bs.top_posts.length) {
+      lines.push("  Top posts:");
+      for (const p of bs.top_posts.slice(0, 8)) {
+        const by = p.author ? ` (@${p.author})` : "";
+        lines.push(`    • "${p.text}"${by} — ${p.engagement} engagement`);
+      }
+    }
+    lines.push("");
+  }
+
+  if (signals.twitch) {
+    const tv = signals.twitch;
+    lines.push(`TWITCH — ${tv.streams_found} live streams in ${tv.categories.map((c) => c.name).join(", ")}, ${tv.total_viewers.toLocaleString()} viewers watching right now`);
+    for (const s of tv.top_streams.slice(0, 6)) {
+      const followers = s.followers ? `, ${s.followers.toLocaleString()} followers` : "";
+      lines.push(`    • ${s.streamer}${followers}: "${s.title}" — ${s.viewers.toLocaleString()} viewers`);
+    }
+    lines.push("");
+  }
+
   if (signals.trends) {
     const tr = signals.trends;
     const trendLabel = tr.trend === "rising" ? "↑ Rising" : tr.trend === "declining" ? "↓ Declining" : "→ Stable";
@@ -736,6 +947,8 @@ export function buildSignalContext(signals: SubcultureSignalData): string {
     signals.twitter && "Twitter/X",
     signals.youtube && "YouTube",
     signals.instagram && "Instagram",
+    signals.bluesky && "Bluesky",
+    signals.twitch && "Twitch",
     signals.trends && "Google Trends",
   ].filter(Boolean).join(", ");
 

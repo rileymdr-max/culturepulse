@@ -10,7 +10,7 @@
  */
 
 /** Every platform a monitor can snapshot. Order sets UI and tie-break order. */
-export const MONITOR_PLATFORMS = ["reddit", "twitter", "tiktok", "youtube", "instagram", "trends"] as const;
+export const MONITOR_PLATFORMS = ["reddit", "twitter", "tiktok", "youtube", "instagram", "bluesky", "twitch", "trends"] as const;
 export type MonitorPlatform = (typeof MONITOR_PLATFORMS)[number];
 
 export interface SnapshotLike {

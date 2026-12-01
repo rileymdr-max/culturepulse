@@ -26,9 +26,10 @@ const PLATFORMS = [
   { value: "reddit", label: "Reddit" },
   { value: "youtube", label: "YouTube" },
   { value: "pinterest", label: "Pinterest" },
+  { value: "bluesky", label: "Bluesky" },
 ] as const;
 
-type PlatformKey = "twitter" | "instagram" | "tiktok" | "reddit" | "youtube" | "pinterest";
+type PlatformKey = "twitter" | "instagram" | "tiktok" | "reddit" | "youtube" | "pinterest" | "bluesky";
 
 const OVERRIDE_PLATFORMS: { key: PlatformKey; label: string; placeholder: string }[] = [
   { key: "twitter",   label: "X",         placeholder: "nike" },
@@ -37,6 +38,7 @@ const OVERRIDE_PLATFORMS: { key: PlatformKey; label: string; placeholder: string
   { key: "reddit",    label: "Reddit",    placeholder: "nike" },
   { key: "youtube",   label: "YouTube",   placeholder: "nikefootball" },
   { key: "pinterest", label: "Pinterest", placeholder: "nike" },
+  { key: "bluesky",   label: "Bluesky",   placeholder: "nike.com" },
 ];
 
 const EXAMPLE_HANDLES = ["patagonia", "glossier", "liquiddeath"];

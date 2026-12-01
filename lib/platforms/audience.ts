@@ -14,6 +14,7 @@ export const AUDIENCE_PLATFORMS = [
   "instagram",
   "youtube",
   "pinterest",
+  "bluesky",
   "facebook",
   "substack",
 ] as const;
@@ -29,6 +30,7 @@ export interface HandleMap {
   reddit?: string;
   youtube?: string;
   pinterest?: string;
+  bluesky?: string;
 }
 
 /** Returns the right handle for a given platform, falling back to default. */

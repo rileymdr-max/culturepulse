@@ -1,5 +1,5 @@
 /**
- * Refresh approved library profiles with live scraped data (all six sources),
+ * Refresh approved library profiles with live scraped data (every source, incl. Bluesky + Twitch),
  * then let Claude update each profile against that evidence. Profiles get the
  * "Live data" tag and a live snapshot on their page.
  *
