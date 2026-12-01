@@ -106,7 +106,7 @@ export async function buildSearchPlan(profile: SubcultureProfile): Promise<Searc
 // ─── 2. Scrape ────────────────────────────────────────────────────────────────
 
 /** One scraped post/video from any platform, in a common shape. */
-interface Item {
+export interface Item {
   platform: "reddit" | "tiktok" | "twitter" | "youtube" | "instagram";
   url: string;
   text: string;
@@ -115,6 +115,8 @@ interface Item {
   followers?: number;
   verified?: boolean;
   label?: string;       // X business/affiliate label, bio, etc.
+  profileUrl?: string;  // account / channel page
+  postedAt?: string;    // ISO date
   community?: string;   // subreddit
   communitySize?: number;
   views: number;
@@ -125,10 +127,10 @@ interface Item {
   fromPlanSub?: boolean;
 }
 
-const safe = async <T>(label: string, fn: () => Promise<T[]>): Promise<T[]> => {
+export const safe = async <T>(label: string, fn: () => Promise<T[]>): Promise<T[]> => {
   try { return await fn(); } catch (err) { console.warn(`[fan-snapshot] ${label} failed:`, String(err).slice(0, 200)); return []; }
 };
-const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, v) : 0);
+export const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, v) : 0);
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 async function scrapeReddit(plan: SearchPlan, days: number): Promise<Item[]> {
@@ -164,16 +166,20 @@ async function scrapeTikTok(plan: SearchPlan, days: number): Promise<Item[]> {
     shouldDownloadVideos: false,
     shouldDownloadCovers: false,
   }, 150, 1024));
-  return raw.filter((v) => v.webVideoUrl && withinWindow(v.createTimeISO ?? v.createTime, days)).map((v) => ({
-    platform: "tiktok" as const, url: v.webVideoUrl, text: String(v.text ?? ""),
-    handle: v.authorMeta?.name ?? "", displayName: v.authorMeta?.nickName, followers: v.authorMeta?.fans,
-    verified: v.authorMeta?.verified, label: String(v.authorMeta?.signature ?? "").slice(0, 120),
-    views: num(v.playCount), likes: num(v.diggCount), comments: num(v.commentCount), shares: num(v.shareCount),
-    hashtags: (v.hashtags ?? []).map((h: any) => String(h?.name ?? "").toLowerCase()).filter(Boolean),
-  }));
+  return raw.filter((v) => v.webVideoUrl && withinWindow(v.createTimeISO ?? v.createTime, days)).map(tiktokItem);
 }
 
-const isoDay = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
+export const tiktokItem = (v: any): Item => ({
+  platform: "tiktok" as const, url: v.webVideoUrl, text: String(v.text ?? ""),
+  handle: v.authorMeta?.name ?? "", displayName: v.authorMeta?.nickName, followers: v.authorMeta?.fans,
+  verified: v.authorMeta?.verified, label: String(v.authorMeta?.signature ?? "").slice(0, 120),
+  profileUrl: v.authorMeta?.name ? `https://www.tiktok.com/@${v.authorMeta.name}` : undefined,
+  postedAt: v.createTimeISO,
+  views: num(v.playCount), likes: num(v.diggCount), comments: num(v.commentCount), shares: num(v.shareCount),
+  hashtags: (v.hashtags ?? []).map((h: any) => String(h?.name ?? "").toLowerCase()).filter(Boolean),
+});
+
+export const isoDay = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
 
 async function scrapeX(plan: SearchPlan, days: number): Promise<Item[]> {
   if (!plan.x_queries.length) return [];
@@ -184,18 +190,22 @@ async function scrapeX(plan: SearchPlan, days: number): Promise<Item[]> {
     tweetLanguage: "en",
     start: isoDay(days),
   }, 90));
-  return raw.filter((t) => t.url && (t.author || t.tweetBy)).map((t) => {
-    const a = t.author ?? t.tweetBy ?? {};
-    return {
-      platform: "twitter" as const, url: t.url, text: String(t.fullText ?? t.text ?? ""),
-      handle: a.userName ?? "", displayName: a.name ?? a.displayName, followers: a.followers,
-      verified: !!(a.isVerified || a.verifiedType),
-      label: [a.affiliatesHighlightedLabel?.label?.description, String(a.description ?? "").slice(0, 120)].filter(Boolean).join(" · "),
-      views: num(t.viewCount), likes: num(t.likeCount), comments: num(t.replyCount), shares: num(t.retweetCount),
-      hashtags: [],
-    };
-  });
+  return raw.filter((t) => t.url && (t.author || t.tweetBy)).map(xItem);
 }
+
+export const xItem = (t: any): Item => {
+  const a = t.author ?? t.tweetBy ?? {};
+  return {
+    platform: "twitter" as const, url: t.url, text: String(t.fullText ?? t.text ?? ""),
+    handle: a.userName ?? "", displayName: a.name ?? a.displayName, followers: a.followers,
+    verified: !!(a.isVerified || a.verifiedType),
+    label: [a.affiliatesHighlightedLabel?.label?.description, String(a.description ?? "").slice(0, 120)].filter(Boolean).join(" · "),
+    profileUrl: a.userName ? `https://x.com/${a.userName}` : undefined,
+    postedAt: Number.isFinite(Date.parse(t.createdAt)) ? new Date(t.createdAt).toISOString() : undefined,
+    views: num(t.viewCount), likes: num(t.likeCount), comments: num(t.replyCount), shares: num(t.retweetCount),
+    hashtags: [],
+  };
+};
 
 async function scrapeYouTube(plan: SearchPlan, days: number): Promise<Item[]> {
   if (!plan.youtube_queries.length) return [];
@@ -205,12 +215,15 @@ async function scrapeYouTube(plan: SearchPlan, days: number): Promise<Item[]> {
     sortingOrder: "views",
     dateFilter: "month",
   }, 90));
-  return raw.filter((v) => v.title && v.url && v.url.includes("watch") && withinWindow(v.date, days)).map((v) => ({
-    platform: "youtube" as const, url: v.url, text: v.title, handle: v.channelName ?? "",
-    followers: v.numberOfSubscribers, verified: v.isChannelVerified,
-    views: num(v.viewCount), likes: num(v.likes), comments: num(v.commentsCount), shares: 0, hashtags: [],
-  }));
+  return raw.filter((v) => v.title && v.url && v.url.includes("watch") && withinWindow(v.date, days)).map(youtubeItem);
 }
+
+export const youtubeItem = (v: any): Item => ({
+  platform: "youtube" as const, url: v.url, text: v.title, handle: v.channelName ?? "",
+  followers: v.numberOfSubscribers, verified: v.isChannelVerified,
+  profileUrl: v.channelUrl, postedAt: v.date,
+  views: num(v.viewCount), likes: num(v.likes), comments: num(v.commentsCount), shares: 0, hashtags: [],
+});
 
 async function scrapeInstagram(plan: SearchPlan, days: number): Promise<Item[]> {
   if (!plan.instagram_hashtags.length) return [];
@@ -220,15 +233,20 @@ async function scrapeInstagram(plan: SearchPlan, days: number): Promise<Item[]> 
     resultsLimit: 20,
     onlyPostsNewerThan: `${days} days`,
   }, 90));
-  return raw.filter((p) => p.url && withinWindow(p.timestamp, days)).map((p) => ({
-    platform: "instagram" as const, url: p.url, text: String(p.caption ?? ""),
-    handle: p.ownerUsername ?? "", displayName: p.ownerFullName, verified: p.ownerIsVerified,
-    views: Math.max(num(p.videoViewCount), num(p.videoPlayCount)), likes: num(p.likesCount),
-    comments: num(p.commentsCount), shares: 0,
-    hashtags: [...(p.hashtags ?? []), ...(String(p.caption ?? "").match(/#\w+/g) ?? [])]
-      .map((h: string) => h.replace(/^#/, "").toLowerCase()),
-  }));
+  return raw.filter((p) => p.url && withinWindow(p.timestamp, days)).map(instagramItem);
 }
+
+export const instagramItem = (p: any): Item => ({
+  platform: "instagram" as const, url: p.url, text: String(p.caption ?? ""),
+  handle: p.ownerUsername ?? "", displayName: p.ownerFullName, verified: p.ownerIsVerified,
+  profileUrl: p.ownerUsername ? `https://www.instagram.com/${p.ownerUsername}/` : undefined,
+  postedAt: p.timestamp,
+  // Instagram hides like counts on some posts and reports -1.
+  views: Math.max(num(p.videoViewCount), num(p.videoPlayCount)), likes: num(p.likesCount),
+  comments: num(p.commentsCount), shares: 0,
+  hashtags: [...(p.hashtags ?? []), ...(String(p.caption ?? "").match(/#\w+/g) ?? [])]
+    .map((h: string) => String(h).replace(/^#/, "").toLowerCase()),
+});
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 // ─── 3. Who posted it? ────────────────────────────────────────────────────────
@@ -253,7 +271,7 @@ const CLASSIFY_TOOL = {
  * Returns the keys ("platform:handle") of accounts to exclude. Fans, fan
  * accounts, fan podcasts, recappers, reviewers and ordinary users are kept.
  */
-async function findOfficialAccounts(subculture: string, plan: SearchPlan, items: Item[]): Promise<{ official: Set<string>; offTopic: Set<string> }> {
+export async function findOfficialAccounts(subculture: string, plan: SearchPlan, items: Item[]): Promise<{ official: Set<string>; offTopic: Set<string> }> {
   const key = (i: Item) => `${i.platform}:${i.handle}`;
   const listed = new Set(plan.official_accounts.map(norm).filter((s) => s.length >= 3));
   const official = new Set<string>();

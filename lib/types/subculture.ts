@@ -149,6 +149,40 @@ export interface SubcultureSignalData {
   excluded?: { posts: number; accounts: string[] };
   /** Library snapshots: what fans said in the comments on those official/press posts. */
   audience_comments?: AudienceCommentThread[];
+  /** Library snapshots: independent creators with the highest engagement, per platform (lib/creator-scan.ts). */
+  creators?: CreatorsSnapshot;
+}
+
+export type CreatorPlatform = "tiktok" | "youtube" | "instagram" | "twitter";
+
+export interface CreatorEntry {
+  handle: string;
+  name?: string;
+  /** Profile / channel URL. */
+  url: string;
+  followers?: number;
+  verified?: boolean;
+  /** A few words on what they make, from Claude's topic check. */
+  about?: string;
+  /** Settled posts (2+ days old) in the window that the averages are based on. */
+  posts: number;
+  avg_views?: number;
+  /** Likes + comments + shares/reposts per post. */
+  avg_engagement: number;
+  /** avg_engagement ÷ followers (0–1). */
+  engagement_rate?: number;
+  top_post?: { url: string; text: string; engagement: number };
+  /** "profile" = from their own recent posts; "search" = only the posts our search found (profile scrape failed). */
+  basis: "profile" | "search";
+}
+
+export interface CreatorsSnapshot {
+  window_days: number;
+  scanned_at: string;
+  tiktok?: CreatorEntry[];
+  youtube?: CreatorEntry[];
+  instagram?: CreatorEntry[];
+  twitter?: CreatorEntry[];
 }
 
 export interface SearchPlan {

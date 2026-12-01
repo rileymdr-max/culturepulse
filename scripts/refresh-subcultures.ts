@@ -10,9 +10,11 @@
  * Flags: --only=slug[,slug]  --limit=N  --days=N (skip if refreshed within N days, default 30)
  *        --all (ignore --days)  --dry-run (scrape + Claude, but don't save)  --list
  *        --snapshot-only (new Live snapshot, keep the profile text)  --new-plan (rebuild the search plan)
+ *        --creators-only (only add/replace the Top creators list; keeps everything else)
+ *        --no-creators (skip the creator scan; keeps the existing list)
  *
  * Loads .env.prod.local (production DB + Apify), Anthropic key from .env.
- * Cost: roughly $0.20–0.40 Apify + one Claude call per profile.
+ * Cost: see PLAYBOOK.md §3.3a (snapshot ~$1, creators ~$1, profile text ~$0.30–0.50).
  */
 import { readFileSync } from "fs";
 import { resolve } from "path";
@@ -55,8 +57,11 @@ async function main() {
   });
 
   const due = rows.filter((r) => {
-    if (only || days === 0 || !r.enrichedByApify) return true;
-    const sd = r.signalData as { enriched_at?: string; window_days?: number } | null;
+    if (only || days === 0) return true;
+    const sd = r.signalData as { enriched_at?: string; window_days?: number; creators?: { scanned_at?: string } } | null;
+    // Creators only: profiles with no list yet, or one older than --days.
+    if (flag("creators-only")) return !!sd && (!sd.creators?.scanned_at || new Date(sd.creators.scanned_at) < cutoff);
+    if (!r.enrichedByApify) return true;
     // Snapshots from before the 14-day window are always due.
     if (!sd?.window_days) return true;
     return !sd.enriched_at || new Date(sd.enriched_at) < cutoff;
@@ -79,7 +84,10 @@ async function main() {
     for (let r = queue.shift(); r; r = queue.shift()) {
       const started = Date.now();
       try {
-        const res = await refreshLibraryProfile(r, { dryRun: !!flag("dry-run"), newPlan: !!flag("new-plan"), snapshotOnly: !!flag("snapshot-only") });
+        const res = await refreshLibraryProfile(r, {
+          dryRun: !!flag("dry-run"), newPlan: !!flag("new-plan"), snapshotOnly: !!flag("snapshot-only"),
+          creatorsOnly: !!flag("creators-only"), noCreators: !!flag("no-creators"),
+        });
         const secs = Math.round((Date.now() - started) / 1000);
         if (res.ok) { ok++; console.log(`  ✓ ${r.name} — ${res.sources.join(", ")} (${secs}s)`); }
         else { failed++; failures.push(`${r.name}: ${res.reason}`); console.log(`  – ${r.name} — skipped: ${res.reason}`); }

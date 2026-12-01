@@ -4,11 +4,13 @@
  * store the scrape so the profile page can show it ("Live data" tag).
  *
  * Used by scripts/refresh-subcultures.ts. The scrape itself is in
- * lib/fan-snapshot.ts (fans only; official/press accounts excluded).
+ * lib/fan-snapshot.ts (fans only; official/press accounts excluded); the top
+ * creators per platform are in lib/creator-scan.ts.
  */
 import type { Subculture } from "@prisma/client";
 import { prisma, withDbRetry } from "./prisma";
 import { buildSearchPlan, scrapeFanSnapshot } from "./fan-snapshot";
+import { scanCreators } from "./creator-scan";
 import { refreshSubcultureProfile } from "./subculture-generator";
 import type { SubcultureProfile, SubcultureSignalData } from "./types/subculture";
 
@@ -99,15 +101,37 @@ export type RefreshResult =
 
 export async function refreshLibraryProfile(
   row: Subculture,
-  opts: { dryRun?: boolean; newPlan?: boolean; snapshotOnly?: boolean } = {}
+  opts: { dryRun?: boolean; newPlan?: boolean; snapshotOnly?: boolean; creatorsOnly?: boolean; noCreators?: boolean } = {}
 ): Promise<RefreshResult> {
   const profile = toProfile(row);
+  const existing = row.signalData as SubcultureSignalData | null;
   // The search plan (fan subreddits, hashtags, phrases, accounts to exclude)
   // is built once and reused, so every refresh looks in the same places.
-  const saved = (row.signalData as SubcultureSignalData | null)?.search_plan;
+  const saved = existing?.search_plan;
   const plan = !opts.newPlan && saved ? saved : await buildSearchPlan(profile);
   const query = plan.trends_term;
-  const signals = await scrapeFanSnapshot(profile, plan, SNAPSHOT_WINDOW_DAYS);
+
+  // Creators only: keep the current snapshot, add/replace its creators list.
+  if (opts.creatorsOnly) {
+    if (!existing) return { ok: false, reason: "no Live snapshot yet — run a full refresh first" };
+    const creators = await scanCreators(profile, plan);
+    if (!creators) return { ok: false, reason: "no creators found" };
+    const platforms = (["tiktok", "youtube", "instagram", "twitter"] as const).filter((k) => creators[k]);
+    if (!opts.dryRun) await withDbRetry(() => prisma.subculture.update({
+      where: { id: row.id },
+      data: { signalData: { ...existing, search_plan: plan, creators } as object },
+    }));
+    return { ok: true, sources: platforms.map((p) => `creators:${p}`) };
+  }
+
+  const [signals, creators] = await Promise.all([
+    scrapeFanSnapshot(profile, plan, SNAPSHOT_WINDOW_DAYS),
+    opts.noCreators ? Promise.resolve(existing?.creators) : scanCreators(profile, plan).catch((err) => {
+      console.warn(`[refresh] creator scan failed for ${profile.name}:`, String(err).slice(0, 200));
+      return existing?.creators;
+    }),
+  ]);
+  if (creators) signals.creators = creators;
   const sources = (["reddit", "tiktok", "twitter", "youtube", "instagram", "trends"] as const)
     .filter((k) => signals[k]);
 
