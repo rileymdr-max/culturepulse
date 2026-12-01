@@ -37,7 +37,9 @@ const engagement = (i: Item) => i.likes + i.comments + i.shares;
 
 async function discover(plan: SearchPlan, days: number): Promise<Item[]> {
   const ttQueries = [...plan.tiktok_queries, ...plan.tiktok_hashtags.slice(0, 1)].slice(0, 3);
-  const igTerms = [plan.instagram_hashtags[0], plan.tiktok_queries[0] ?? plan.youtube_queries[0]].filter(Boolean);
+  // Instagram's search rejects punctuation ("D&D", "chili-head", "women's"), so swap it for spaces.
+  const igClean = (t?: string) => (t ?? "").replace(/[!?.,:;\-+=*&%$#@/\\~^|<>()[\]{}"'`’]/g, " ").replace(/\s+/g, " ").trim();
+  const igTerms = [igClean(plan.instagram_hashtags[0]), igClean(plan.tiktok_queries[0] ?? plan.youtube_queries[0])].filter(Boolean);
 
   const [tt, yt, ig, x] = await Promise.all([
     ttQueries.length ? safe<any>("creators: tiktok search", () => runActor("clockworks/tiktok-scraper", {

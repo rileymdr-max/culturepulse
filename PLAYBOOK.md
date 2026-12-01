@@ -231,6 +231,8 @@ Each library profile can show a **Top creators** section: up to 5 independent cr
 
 **Why Instagram now works:** the snapshot's Instagram hashtag feed only shows posts that are minutes old, with no likes yet. The creator scan finds people through Instagram's *popular reels* search instead, then reads each creator's own recent posts, which have had days to collect likes. Posts under 2 days old are left out of every platform's averages for the same reason. (The Live snapshot's Instagram tile still uses the hashtag feed.)
 
+**Re-runs never wipe a platform:** if one platform's scrape fails or finds nobody on a re-run (TikTok's search sometimes times out), that platform keeps its previous creators. The run's output marks those as "(kept)". Search phrases sent to Instagram have punctuation swapped for spaces (Instagram rejects "D&D", "women's" and similar).
+
 **Reddit is left out:** Reddit posters have no follower counts or creator pages to rank.
 
 A platform with no creators who pass the topic check is simply not shown (e.g. Sourdough has none on X). If a creator's page can't be scraped, they're ranked on the posts the search found and marked "Based only on the posts our search found".
@@ -512,6 +514,7 @@ Newest first. One line per change that affects anything in this playbook.
 
 | Date | Change |
 |---|---|
+| 2026-12-01 | Top creators: a re-run now keeps a platform's existing creators when its scrape fails (e.g. a TikTok timeout) instead of wiping them. Instagram creator search no longer fails on names with punctuation (Tabletop "D&D", Women's Sports, Indie Hackers). |
 | 2026-12-01 | **Bluesky and Twitch added.** Bluesky runs in Discover search, monitors, the library refresh and Brand Audit. Claude checks every Bluesky post and drops off-topic and adult ones. Twitch shows live viewers and top streamers for subcultures that have a Twitch category (mostly gaming, e.g. Minecraft, Retro). Others skip it. Existing monitors that tracked all six platforms now track all eight. Monitors also now scrape only the platforms they track. |
 | 2026-12-01 | Homepage: new **Subculture Library** section (nav link "Library") showing what a profile's Top creators list looks like, using made-up example creators. It replaces the small Library card; the Briefs and Alerts cards remain. |
 | 2026-12-01 | Library profiles get a **Top creators** section: up to 5 independent creators per platform (TikTok, Instagram, YouTube, X) ranked by average engagement per post over 90 days, with followers, views, engagement rate and what they make. Instagram now works properly for creators: found through its "popular reels" search and measured on posts old enough to have their likes. Comes with each refresh (~$1 more per profile) or on its own with `--creators-only`. Tested on Sourdough and Sneakerheads. |
