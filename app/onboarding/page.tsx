@@ -99,7 +99,7 @@ function StepAudit({
             <p className={KICKER}>Welcome to CulturePulse</p>
             <h1 className={cn(D, "text-5xl leading-[0.92] sm:text-6xl")}>What&rsquo;s your brand&rsquo;s handle?</h1>
             <p className="text-[17px] text-[#3B3832]">
-              We&rsquo;ll scan X, TikTok, Reddit, Instagram, YouTube and Pinterest to surface the subcultures your
+              We&rsquo;ll scan X, TikTok, Reddit, Instagram, YouTube, Pinterest and Bluesky to surface the subcultures your
               audience actually belongs to.
             </p>
           </div>

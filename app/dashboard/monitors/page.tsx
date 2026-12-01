@@ -38,10 +38,12 @@ const PLATFORM_LABEL: Record<string, string> = {
   tiktok: "TikTok",
   youtube: "YouTube",
   instagram: "Instagram",
+  bluesky: "Bluesky",
+  twitch: "Twitch",
   trends: "Google Trends",
 };
-// Platforms whose postCount is a post/video count (Trends is search interest, so it's left off the volume chart).
-const VOLUME_PLATFORMS = ["reddit", "twitter", "tiktok", "youtube", "instagram"] as const;
+// Platforms whose postCount is a post/video/stream count (Trends is search interest, so it's left off the volume chart).
+const VOLUME_PLATFORMS = ["reddit", "twitter", "tiktok", "youtube", "instagram", "bluesky", "twitch"] as const;
 const VELOCITY_PLATFORMS = [...VOLUME_PLATFORMS, "trends"] as const;
 const platformLabel = (p: string) => PLATFORM_LABEL[p] ?? p.charAt(0).toUpperCase() + p.slice(1);
 
@@ -83,6 +85,8 @@ const ENGAGEMENT_UNIT: Record<ChartPlatform, string> = {
   tiktok: "views",
   youtube: "views",
   instagram: "likes",
+  bluesky: "likes + reposts",
+  twitch: "live viewers",
   trends: "search interest",
 };
 
@@ -138,16 +142,18 @@ function ChartTooltip({ active, payload, label }: any) {
 }
 
 // One distinct hue per platform, all ≥5:1 on the card background (#FFFDF8).
-// Trends is dashed because it measures search interest, not posts.
+// Trends and Twitch are dashed: they measure search interest / live viewers, not posts.
 const SERIES_COLOR: Record<ChartPlatform, string> = {
   reddit: F2.green,    // #0B6B45  6.4:1
   twitter: F2.ink,     // #111110 18.6:1
   tiktok: "#A3245C",   // rose     7.0:1
   youtube: "#8A6A00",  // ochre (F2 yellow, deepened) 5.0:1
   instagram: F2.violet, // #742A9E 8.0:1
+  bluesky: "#1F6B6B",  // deep teal 6.3:1
+  twitch: "#6B4E3D",   // brown     8.0:1 (dashed: live viewers, not posts)
   trends: F2.muted,    // #5E5A52  6.8:1
 };
-const DASHED: ReadonlySet<ChartPlatform> = new Set(["trends"]);
+const DASHED: ReadonlySet<ChartPlatform> = new Set(["trends", "twitch"]);
 /** Compact y-axis labels so large swings fit: +6000% → +6k%. */
 const axisPercent = (v: number) =>
   Math.abs(v) >= 1000 ? `${v > 0 ? "+" : v < 0 ? "−" : ""}${+(Math.abs(v) / 1000).toFixed(1)}k%` : signed(v);

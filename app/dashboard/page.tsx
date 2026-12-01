@@ -58,6 +58,8 @@ const PLATFORM_LABEL: Record<string, string> = {
   tiktok: "TikTok",
   youtube: "YouTube",
   instagram: "Instagram",
+  bluesky: "Bluesky",
+  twitch: "Twitch",
   trends: "Google Trends",
 };
 const label = (p: string) => PLATFORM_LABEL[p] ?? p;
@@ -438,8 +440,8 @@ function StartCard() {
       <p className={cn(EYEBROW, "text-[#0B6B45]")}>Your Signal Board is empty</p>
       <h2 className={cn(D, "mt-2 text-4xl leading-[0.95] sm:text-5xl")}>Pick a subculture to watch</h2>
       <p className="mt-3 max-w-md text-[#3B3832]">
-        Add one from the Library and CulturePulse scores it across Reddit, TikTok, X, YouTube, Instagram and
-        Google Trends, so you see a breakout coming.
+        Add one from the Library and CulturePulse scores it across Reddit, TikTok, X, YouTube, Instagram, Bluesky,
+        Twitch and Google Trends, so you see a breakout coming.
       </p>
       <Link href="/dashboard/subcultures" className={cn(BTN_GO_SM, "mt-6 h-11 self-start px-6 text-base")}>
         Browse the Library <ArrowRight className="h-4 w-4" />

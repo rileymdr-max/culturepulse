@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
         },
         snapshots: {
           orderBy: { capturedAt: "desc" },
-          take: 48, // 8 runs × 6 platforms
+          take: 64, // 8 runs × 8 platforms
         },
       },
       orderBy: { createdAt: "desc" },
@@ -98,7 +98,7 @@ export async function POST(req: NextRequest) {
         subculture: {
           select: { id: true, name: true, slug: true, category: true, description: true },
         },
-        snapshots: { orderBy: { capturedAt: "desc" }, take: 48 },
+        snapshots: { orderBy: { capturedAt: "desc" }, take: 64 },
       },
     });
 

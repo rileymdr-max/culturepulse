@@ -5,8 +5,8 @@
  *
  * Body:
  *   {
- *     handles: { default: string; twitter?: string; instagram?: string; tiktok?: string; reddit?: string; youtube?: string; pinterest?: string },
- *     platform?: "all" | "twitter" | "instagram" | "tiktok" | "reddit" | "youtube" | "pinterest"
+ *     handles: { default: string; twitter?: string; instagram?: string; tiktok?: string; reddit?: string; youtube?: string; pinterest?: string; bluesky?: string },
+ *     platform?: "all" | "twitter" | "instagram" | "tiktok" | "reddit" | "youtube" | "pinterest" | "bluesky"
  *   }
  *
  * Response:
@@ -27,7 +27,7 @@ export const maxDuration = 120;
 
 const handleField = z.string().min(1).max(100).trim();
 
-const platformEnum = z.enum(["twitter", "instagram", "tiktok", "reddit", "youtube", "pinterest"]);
+const platformEnum = z.enum(["twitter", "instagram", "tiktok", "reddit", "youtube", "pinterest", "bluesky"]);
 
 const bodySchema = z.object({
   handles: z.object({
@@ -38,8 +38,9 @@ const bodySchema = z.object({
     reddit: handleField.optional(),
     youtube: handleField.optional(),
     pinterest: handleField.optional(),
+    bluesky: handleField.optional(),
   }),
-  platform: z.enum(["all", "twitter", "instagram", "tiktok", "reddit", "youtube", "pinterest"]).default("all"),
+  platform: z.enum(["all", "twitter", "instagram", "tiktok", "reddit", "youtube", "pinterest", "bluesky"]).default("all"),
   excludedPlatforms: z.array(platformEnum).optional().default([]),
 });
 

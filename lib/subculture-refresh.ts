@@ -1,5 +1,5 @@
 /**
- * Refresh a saved library profile with live data: scrape all six sources for
+ * Refresh a saved library profile with live data: scrape every source (Reddit, TikTok, X, YouTube, Instagram, Bluesky, Twitch, Google Trends) for
  * the subculture, have Claude update the profile against that evidence, and
  * store the scrape so the profile page can show it ("Live data" tag).
  *

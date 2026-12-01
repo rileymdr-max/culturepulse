@@ -129,7 +129,13 @@ Code: `lib/subculture-enricher.ts`. The search phrase is cut down to its key wor
 | X / Twitter | `apidojo/tweet-scraper` | 30 latest tweets | **Engagement = likes + 2 × retweets + replies** |
 | YouTube | `streamers/youtube-scraper` | 10 videos, sorted by views | **Total views** |
 | Instagram | `apify/instagram-scraper` | Hashtag page (two words joined, e.g. `#homecoffee`, falling back to one word), 20 posts from the last 7 days | Posting rate (posts/day) and, on monitors, **re-checked engagement** (see below) |
+| Bluesky | `lexis-solutions/bluesky-posts-scraper` | 2 searches, 25 top posts each, last 7 days: the key words as an exact phrase (`"home coffee"`) and joined as a hashtag (`#homecoffee`) | Claude's relevance check first (below), then **engagement = likes + 2 × (reposts + quotes) + replies**, same as X |
+| Twitch | `automation-lab/twitch-scraper` ("streams by game") | Claude picks up to 2 Twitch categories (below); the 20 biggest English live streams in each | **Live viewers** across the matching streams at the moment of the scrape; top streams and streamers |
 | Google Trends | `apify/google-trends-scraper` | Past 12 months, weekly | **Search interest 0–100** (latest full week); rising/stable/declining; related searches |
+
+**Bluesky relevance check:** Bluesky's search is loose ("home coffee" also finds "working from home… coffee break") and can return adult posts. Claude reads every post and keeps only those really about the subculture; adult, spam and bot posts are always dropped. In testing, "home coffee" kept 5 of 24 posts and "retro gaming" kept 32 of 48. Code: `lib/platform-checks.ts`.
+
+**Twitch categories:** Twitch can't be searched by keyword. It's organised by **category**: each game has one, plus topics like Retro, Music, Food & Drink and Sports. Claude picks up to 2 categories where the subculture actually streams, or none (most non-gaming subcultures get none, so Twitch is skipped). A whole-game category (e.g. Minecraft) counts every stream. A broad one (e.g. Food & Drink) only counts streams whose titles and tags are about the subculture. Monitors keep the categories from their last run, so they track the same streams each time. Twitch numbers are **live right now**, not over a time window, so they change with the time of day.
 
 **14-day window (Discover search + library):** Discover search and the library refresh only use content from the **last 14 days**, so Live snapshots show what's happening now. Discover searches also keep 2-letter words ("reality TV", "PC build"); monitors still drop them so their scores stay comparable. Monitors still use the inputs in the table above, so their scores stay comparable run to run.
 
@@ -140,13 +146,17 @@ Code: `lib/subculture-enricher.ts`. The search phrase is cut down to its key wor
 | X / Twitter | 30 latest posts, from 14 days ago onward |
 | YouTube | 20 most-viewed videos from this month, then only the last 14 days are kept |
 | Instagram | Unchanged: last 7 days |
+| Bluesky | Same 2 searches, posts from the last 14 days |
+| Twitch | Unchanged: live streams right now |
 | Google Trends | Score = last full week; rising/declining = last week vs the week before. Related searches (past year) are given to Claude but not shown on the card |
 
 Smaller subcultures can have little or nothing on a platform in 14 days; that platform is then left off the snapshot.
 
 **Instagram engagement (monitors only):** a hashtag only lists its newest posts, which are minutes old with no likes yet. So each monitor run re-visits the posts the *previous* run found and measures likes + comments + shares + views÷10, per post per day since posting (×10 to keep precision). The first run has nothing to re-check, so it's left out of scores.
 
-**Approximate costs:** Reddit ~$0.06 per search (billed per post); Google Trends ~$0.005 per term; a 5-monitor "Run all" ~$0.30–0.50, mostly Reddit.
+**Monitors only scrape the platforms they track** (all eight by default). Before Dec 1, 2026 they scraped every platform and threw the rest away.
+
+**Approximate costs:** Reddit ~$0.06 per search (billed per post); Google Trends ~$0.005 per term; Bluesky ~$0.05 per search plus ~$0.01 of Claude; Twitch ~$0.04 per category (nothing when no category fits). A 5-monitor "Run all" ~$0.60–1.00 now that Bluesky and Twitch are included.
 
 ### 3.2 Brand Audit + Audience
 
@@ -160,6 +170,7 @@ Code: `lib/platforms/audience-live.ts`, `lib/brand-audit.ts`. Scrapes posts *men
 | Instagram | `apify/instagram-scraper` |
 | YouTube | `streamers/youtube-scraper` |
 | Pinterest | `silentflow/pinterest-scraper-ppr` |
+| Bluesky | `lexis-solutions/bluesky-posts-scraper` (posts mentioning the brand name, and its full handle if it has a dot, e.g. `nike.com`) |
 
 Each platform is capped at 4 communities before being sent to Claude so no one platform (especially X) dominates.
 
@@ -173,14 +184,14 @@ Each platform is capped at 4 communities before being sent to Claude so no one p
 
 ### 3.3a Library refresh (keeping pre-built profiles live)
 
-The pre-built library profiles were first written by Claude alone. The **library refresh** scrapes six platforms for each approved profile, then asks Claude to update the profile against what the scrape shows (§4). The profile gets the **Live data** tag and a **Live snapshot** card on its page.
+The pre-built library profiles were first written by Claude alone. The **library refresh** scrapes eight sources for each approved profile, then asks Claude to update the profile against what the scrape shows (§4). The profile gets the **Live data** tag and a **Live snapshot** card on its page.
 
 **The snapshot listens to fans, not to the subject.** It counts fans and people discussing the subculture. It leaves out posts by the subject itself: the shows, brands, networks, studios, teams, leagues, cast, talent and press outlets. Their reach would drown out the fans. Instead, it reads the **comments** on their posts, because those commenters are fans.
 
 | Step | What happens |
 |---|---|
-| 1. Search plan | Claude reads the profile (its subreddits, hashtags, keywords, icons, moments) and picks where fans talk: up to 4 fan subreddits, fan hashtags for TikTok and Instagram, discussion phrases for X, TikTok and YouTube (e.g. "Housewives reunion reaction", not "Bravo"), one Google Trends term, and a list of official/press accounts to leave out. Every phrase must name the subject, so it can't match unrelated posts. Built once and saved with the snapshot, so every refresh looks in the same places |
-| 2. Scrape | All six platforms, last 14 days only |
+| 1. Search plan | Claude reads the profile (its subreddits, hashtags, keywords, icons, moments) and picks where fans talk: up to 4 fan subreddits, fan hashtags for TikTok and Instagram, discussion phrases for X, TikTok and YouTube (e.g. "Housewives reunion reaction", not "Bravo"), one Google Trends term, up to 2 Twitch categories (§3.1), and a list of official/press accounts to leave out. Every phrase must name the subject, so it can't match unrelated posts. Built once and saved with the snapshot, so every refresh looks in the same places |
+| 2. Scrape | All platforms, last 14 days only. Bluesky searches the plan's X phrases and goes through the Bluesky relevance check (§3.1), which also drops the plan's official/press accounts. Twitch uses the plan's categories (live streams right now). Plans saved before Dec 1, 2026 get their Twitch categories picked at the next refresh |
 | 3. Who posted it? | Accounts on the saved list are removed. Claude then checks every other poster (name, followers, verified badge, bio, sample post) and removes official, cast/talent and press accounts, plus posts that aren't about the subculture at all. When unsure, it keeps the account |
 | 4. Fan comments | For the 2 biggest official/press posts on TikTok, YouTube, Instagram and X, it reads the top comments. The card shows the best ones under **"Fans on official & press posts"** |
 | 5. Reddit | Only the plan's fan subreddits and subreddits named after the subculture. Other subreddits a keyword search turns up are dropped |
@@ -235,13 +246,14 @@ A platform with no creators who pass the topic check is simply not shown (e.g. S
 ### 3.4 What's *not* live
 
 - **Facebook organic** and **Substack** are mock / unused. (Facebook would need Meta app approval.)
-- Official Reddit, X, TikTok and Instagram API keys are not used; Apify replaces them.
+- Official Reddit, X, TikTok, Instagram, Bluesky and Twitch API keys are not used; Apify replaces them.
+- Bluesky and Twitch aren't in the Top creators scan (§3.3b) yet. Twitch isn't in Brand Audit: brands rarely stream.
 
 ---
 
 ## 4. How Claude (AI) is used
 
-AI calls use model **`claude-opus-5-5`**, except the library snapshot's poster check and the creator topic check, which use the faster, cheaper **`claude-sonnet-5-5`**. All use the `ANTHROPIC_API_KEY` stored in Vercel. Each call uses a "tool" schema so Claude returns structured data, not free text.
+AI calls use model **`claude-opus-5-5`**, except the library snapshot's poster check, the creator topic check and the Bluesky/Twitch checks, which use the faster, cheaper **`claude-sonnet-5-5`**. All use the `ANTHROPIC_API_KEY` stored in Vercel. Each call uses a "tool" schema so Claude returns structured data, not free text.
 
 | Feature | File | Input | Output |
 |---|---|---|---|
@@ -250,6 +262,8 @@ AI calls use model **`claude-opus-5-5`**, except the library snapshot's poster c
 | **Snapshot search plan** | `lib/fan-snapshot.ts` → `buildSearchPlan` (adaptive thinking) | A library profile | Where its fans talk on each platform + the official/press accounts to leave out (§3.3a). Built once per profile |
 | **Snapshot poster check** | `lib/fan-snapshot.ts` → `findOfficialAccounts` (Sonnet) | Everyone who posted in a snapshot scrape | Which accounts are official, cast/talent or press, and which posts are off-topic, so the snapshot counts fans only |
 | **Creator topic check** | `lib/creator-scan.ts` → `topicCheck` (Sonnet) | Shortlisted creators' bios and recent posts (§3.3b) | Which creators really post about the subculture, plus a few words on what each makes |
+| **Bluesky relevance check** | `lib/platform-checks.ts` → `filterRelevant` (Sonnet, low effort) | Every Bluesky post a search returns (and broad-category Twitch stream titles) | Which ones are really about the subculture; adult, spam and bot posts always dropped (§3.1) |
+| **Twitch category pick** | `lib/platform-checks.ts` → `pickTwitchCategories` (Sonnet, low effort) | Subculture name (+ description) | Up to 2 Twitch categories, or none (§3.1) |
 | **Brand Audit** | `lib/brand-audit.ts` (adaptive thinking) | Communities/topics from §3.2 | Audience summary, 5–8 matched subcultures with **match %**, newly discovered subcultures, platforms, themes |
 | **Content brief** | `lib/content-intelligence.ts` (adaptive thinking) | Subculture profile + (if from a monitor) its Acceleration Signal and top posts | Headline, **urgency**, moment summary, content angles, platform strategy, brand fit |
 
@@ -261,7 +275,7 @@ Prompt rules worth knowing: Brand Audit weights platforms equally and tells Clau
 
 ### 5.1 Acceleration Signal (Signal Board, subculture pages, briefs, alerts)
 
-Code: `lib/acceleration.ts`. Built from a monitor's stored snapshots (last ~60 rows ≈ 10 runs). For each platform the "count" is its **engagement** number from §3.1 (falls back to post count for old rows).
+Code: `lib/acceleration.ts`. Built from a monitor's stored snapshots (last ~80 rows ≈ 10 runs across eight platforms). For each platform the "count" is its **engagement** number from §3.1 (falls back to post count for old rows).
 
 | Score | How it's calculated |
 |---|---|
@@ -385,7 +399,7 @@ What the project runs on. **Check the actual plan and billing in each dashboard*
 |---|---|---|---|---|
 | **Vercel** | Hosting, deploys, cron jobs, analytics | **Pro** plan, about $21/month. Analytics within included allowance; don't turn on "Web Analytics Plus" ($10/mo) unless needed | vercel.com → project **culturepulse** | — |
 | **Neon** | Postgres database (production + preview branches) | **Free** plan (1 GB storage, 100 compute hours/month). Project **culture pulse**, in your own Neon login (not the "Neon × Vercel" one) | console.neon.tech | `DATABASE_URL`, `DIRECT_URL` (separate for Production and Preview) |
-| **Apify** | All social scraping (§3) | **Scale** plan, $199/month (includes $199 of usage; since Nov 11, 2026). Actual usage ~$35–40/month once auto-runs are on (5 monitors × 4/day), more with more monitors/users | console.apify.com | `APIFY_API_TOKEN` |
+| **Apify** | All social scraping (§3) | **Scale** plan, $199/month (includes $199 of usage; since Nov 11, 2026). Estimated usage ~$60–100/month once auto-runs are on (5 monitors × 4/day; Bluesky and Twitch, added Dec 1, 2026, roughly doubled the earlier ~$35–40 estimate), more with more monitors/users. Still inside the $199 included | console.apify.com | `APIFY_API_TOKEN` |
 | **Anthropic** | Claude for profiles, audits, briefs (§4) | Prepaid credits, auto-reload to $50 when below $10 (~$40/month so far) | console.anthropic.com | `ANTHROPIC_API_KEY` |
 | **Resend** | Email (alerts, digest, approvals) | **Free** plan (3,000 emails/month). Sending domain `culture-pulse.com` verified | resend.com | `RESEND_API_KEY`, `RESEND_FROM` |
 | **Stripe** | Subscriptions / payments | Checkout + portal + webhook built | dashboard.stripe.com | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_STARTER/PRO/AGENCY` (monthly), `STRIPE_PRICE_STARTER_ANNUAL/PRO_ANNUAL/AGENCY_ANNUAL`, `STRIPE_PRICE_SNAPSHOT` (one-time $499), `STRIPE_COUPON_SNAPSHOT_CREDIT` ($499 off, once), `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` |
@@ -498,6 +512,7 @@ Newest first. One line per change that affects anything in this playbook.
 
 | Date | Change |
 |---|---|
+| 2026-12-01 | **Bluesky and Twitch added.** Bluesky runs in Discover search, monitors, the library refresh and Brand Audit. Claude checks every Bluesky post and drops off-topic and adult ones. Twitch shows live viewers and top streamers for subcultures that have a Twitch category (mostly gaming, e.g. Minecraft, Retro). Others skip it. Existing monitors that tracked all six platforms now track all eight. Monitors also now scrape only the platforms they track. |
 | 2026-12-01 | Homepage: new **Subculture Library** section (nav link "Library") showing what a profile's Top creators list looks like, using made-up example creators. It replaces the small Library card; the Briefs and Alerts cards remain. |
 | 2026-12-01 | Library profiles get a **Top creators** section: up to 5 independent creators per platform (TikTok, Instagram, YouTube, X) ranked by average engagement per post over 90 days, with followers, views, engagement rate and what they make. Instagram now works properly for creators: found through its "popular reels" search and measured on posts old enough to have their likes. Comes with each refresh (~$1 more per profile) or on its own with `--creators-only`. Tested on Sourdough and Sneakerheads. |
 | 2026-11-19 | Library Live snapshots now listen to fans only. Claude plans where each subculture's fans talk (fan subreddits, fan hashtags, discussion phrases), and posts by the shows, brands, cast and press are left out. The comments on their posts are kept instead, as "Fans on official & press posts". Tested on Reality TV, Console Gaming and Surf (e.g. Reality TV TikTok: 0 → 61 fan videos). |

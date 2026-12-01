@@ -8,6 +8,7 @@
  *   - Reddit    → apify/reddit-scraper     → subreddits where handle is mentioned
  *   - TikTok    → clockworks/tiktok-scraper → videos tagged #handle
  *   - Instagram → apify/instagram-scraper  → posts tagged #handle
+ *   - Bluesky   → lexis-solutions/bluesky-posts-scraper → posts mentioning the brand
  *   - Facebook / Substack → mock (no reliable public scraper)
  *   - All       → all four scrapers in parallel, merged
  *
@@ -505,8 +506,45 @@ async function scrapePinterest(handle: string): Promise<AudienceResult> {
   return buildResult(handle, "pinterest", scored, 10_000, 10);
 }
 
+// ─── Bluesky scraper ──────────────────────────────────────────────────────────
+// Posts mentioning the brand (the name, and the full handle if it has a dot,
+// e.g. nike.com). Hashtags + exact topic keywords are matched against the topic clusters.
+
+interface ApifyBlueskyPost {
+  text?: string;
+}
+
+const ADULT_TEXT = /\b(nsfw|porn|onlyfans|abdl|diaper|nude|nudes|fetish|hentai|xxx)\b/i;
+
+async function scrapeBluesky(handle: string): Promise<AudienceResult> {
+  const name = handle.split(".")[0];
+  const queries = handle.includes(".") ? [name, `mentions:${handle}`] : [name];
+  const posts = await runActor<ApifyBlueskyPost>("lexis-solutions/bluesky-posts-scraper", {
+    queries,
+    limit: 50,
+    sort: "latest",
+  }, 45);
+
+  const texts = posts.map((p) => p.text ?? "").filter((t) => t && !ADULT_TEXT.test(t));
+  if (texts.length === 0) throw new Error("No Bluesky posts found");
+
+  // Plain words only count when they ARE a topic keyword: the shared matcher
+  // also matches inside words ("ai" in "again"), which floods on chatty text.
+  const known = new Set(TOPIC_CLUSTERS.flatMap((c) => c.keywords));
+  const signals: string[] = [];
+  for (const text of texts) {
+    const tags = (text.match(/#(\w+)/g) ?? []).map((t) => t.slice(1).toLowerCase()).filter((t) => t !== name);
+    const words = text.toLowerCase().split(/\W+/).filter((w) => known.has(w));
+    signals.push(...tags, ...words);
+  }
+
+  const scored = scoreCommunities(signals, "all");
+  if (scored.length === 0) throw new Error("No signals from Bluesky posts");
+  return buildResult(handle, "bluesky", scored, 10_000, 10);
+}
+
 // ─── All-platforms scraper ────────────────────────────────────────────────────
-// Runs all six scrapers in parallel, merges community lists, deduplicates.
+// Runs all seven scrapers in parallel, merges community lists, deduplicates.
 
 async function scrapeAll(handles: HandleMap, excluded: Set<string>): Promise<AudienceResult> {
   const scrapers: Promise<AudienceResult>[] = [
@@ -516,9 +554,10 @@ async function scrapeAll(handles: HandleMap, excluded: Set<string>): Promise<Aud
     excluded.has("instagram") ? Promise.reject("excluded") : scrapeInstagram(handleFor(handles, "instagram")),
     excluded.has("youtube")   ? Promise.reject("excluded") : scrapeYouTube(handleFor(handles, "youtube")),
     excluded.has("pinterest") ? Promise.reject("excluded") : scrapePinterest(handleFor(handles, "pinterest")),
+    excluded.has("bluesky")   ? Promise.reject("excluded") : scrapeBluesky(handleFor(handles, "bluesky")),
   ];
 
-  const [twitterResult, tiktokResult, redditResult, instagramResult, youtubeResult, pinterestResult] =
+  const [twitterResult, tiktokResult, redditResult, instagramResult, youtubeResult, pinterestResult, blueskyResult] =
     await Promise.allSettled(scrapers);
 
   const results: AudienceResult[] = [];
@@ -528,6 +567,7 @@ async function scrapeAll(handles: HandleMap, excluded: Set<string>): Promise<Aud
   if (instagramResult.status === "fulfilled") results.push(instagramResult.value);
   if (youtubeResult.status === "fulfilled") results.push(youtubeResult.value);
   if (pinterestResult.status === "fulfilled") results.push(pinterestResult.value);
+  if (blueskyResult.status === "fulfilled") results.push(blueskyResult.value);
 
   // If both failed, throw so the caller falls back to mock
   if (results.length === 0) throw new Error("All platform scrapers failed");
@@ -667,6 +707,8 @@ export async function getLiveAudience(
         return await scrapeYouTube(handleFor(normedHandles, "youtube"));
       case "pinterest":
         return await scrapePinterest(handleFor(normedHandles, "pinterest"));
+      case "bluesky":
+        return await scrapeBluesky(handleFor(normedHandles, "bluesky"));
       case "twitter":
         return await scrapeTwitter(handleFor(normedHandles, "twitter"), "twitter");
       case "all":
