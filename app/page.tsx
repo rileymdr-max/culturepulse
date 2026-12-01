@@ -8,6 +8,7 @@ import { isAdmin } from "@/lib/admin";
 import { HomePricing } from "@/components/marketing/home-pricing";
 import { PendingLink } from "@/components/pending-link";
 import { DemoVideoButton } from "@/components/marketing/demo-video-button";
+import { PlatformLogos } from "@/components/platform-logo";
 import { cn } from "@/lib/utils";
 import { BRAND_ROOT, D, M, CARD, BTN_GO, BTN_INK, STICKER, Wordmark } from "@/components/marketing/brand";
 
@@ -173,16 +174,42 @@ export default async function HomePage() {
           </div>
         </section>
 
+        {/* ── Subculture Library + top creators ── */}
+        <section id="library" className="scroll-mt-20 border-t-2 border-[#111110]">
+          <div className="mx-auto grid max-w-[1360px] items-center gap-14 px-4 py-20 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:px-11 lg:py-28">
+            <div className="lg:order-2">
+              <span className={cn(STICKER, "rotate-2 bg-[#FFE14D]")}>Subculture Library</span>
+              <h2 className={cn(D, "mt-7 text-5xl leading-[0.95] sm:text-6xl lg:text-7xl")}>
+                Know the community. Meet the <span className="text-[#0B6B45]">creators</span> it follows.
+              </h2>
+              <p className="mt-6 max-w-xl text-lg leading-relaxed text-[#3B3832]">
+                Every library profile maps a subculture&rsquo;s language, icons, moments and mindset from live community
+                data, then names the independent creators its people actually engage with, platform by platform.
+              </p>
+              <ul className="mt-8 space-y-3 text-[17px]">
+                {[
+                  "Top creators on TikTok, Instagram, YouTube and X for every subculture",
+                  "Ranked by engagement per post over 90 days, not follower count",
+                  "Independent voices only: brands, cast and press are filtered out",
+                  "Vernacular, icons, psychographics and brand-fit signals alongside",
+                ].map((item) => (
+                  <li key={item} className="flex gap-3">
+                    <Check className="mt-1 h-4 w-4 shrink-0 text-[#0B6B45]" strokeWidth={3} aria-hidden />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="lg:order-1">
+              <TopCreatorsCard />
+            </div>
+          </div>
+        </section>
+
         {/* ── Supporting features ── */}
         <section className="border-t-2 border-[#111110]">
-          <div className="mx-auto grid max-w-[1360px] gap-8 px-4 py-20 sm:px-6 md:grid-cols-3 lg:px-11 lg:py-24">
+          <div className="mx-auto grid max-w-[1360px] gap-8 px-4 py-20 sm:px-6 md:grid-cols-2 lg:px-11 lg:py-24">
             {[
-              {
-                tag: "Library",
-                bg: "bg-[#FFE14D]",
-                title: "Subculture Library",
-                body: "Profiles covering vernacular, cultural icons, behaviors, psychographics and brand-fit signals, built from real community data.",
-              },
               {
                 tag: "Briefs",
                 bg: "bg-[#BBA8FF]",
@@ -201,7 +228,7 @@ export default async function HomePage() {
                 className={cn(
                   CARD,
                   "p-7 transition-transform duration-200 hover:-translate-y-1",
-                  i === 1 ? "md:rotate-1" : i === 2 ? "md:-rotate-1" : ""
+                  i === 0 ? "md:rotate-1" : "md:-rotate-1"
                 )}
               >
                 <span className={cn(STICKER, f.bg, "px-3 py-1 text-xs shadow-none")}>{f.tag}</span>
@@ -286,6 +313,7 @@ function SiteNav() {
           <a href="#demo" className="hover:text-[#111110]">Demo</a>
           <a href="#how" className="hover:text-[#111110]">How it works</a>
           <a href="#features" className="hover:text-[#111110]">Audience Audit</a>
+          <a href="#library" className="hover:text-[#111110]">Library</a>
           <a href="#pricing" className="hover:text-[#111110]">Pricing</a>
         </nav>
         <div className="ml-auto flex items-center gap-5">
@@ -447,6 +475,84 @@ function BrandAuditCard() {
         </div>
       </div>
       <figcaption className={cn(M, "mt-4 text-[11px] text-[#2E3A33]")}>Audience Audit for an outdoor brand. Example data.</figcaption>
+    </figure>
+  );
+}
+
+/* ── Library: top creators card ──
+   Made-up creators (no real people), matching the structure of the
+   Top creators section on /dashboard/subcultures/[slug]. */
+
+const CREATOR_TABS = ["TikTok", "Instagram", "YouTube", "X"];
+
+const EXAMPLE_CREATORS = [
+  { name: "Crumb Club Clara", handle: "@crumbclubclara", about: "Beginner loaves and starter rescues", followers: "412K", eng: "38K", rate: "9.2%" },
+  { name: "Porch Loaf Pete", handle: "@porchloafpete", about: "Cottage bakery week-in-the-life", followers: "6K", eng: "11K", rate: "183%" },
+  { name: "The Levain Lab", handle: "@thelevainlab", about: "Hydration tests and crumb shots", followers: "88K", eng: "4K", rate: "4.5%" },
+];
+
+function TopCreatorsCard() {
+  return (
+    <figure className="min-w-0">
+      <div className={cn(CARD, "overflow-hidden lg:-rotate-1")}>
+        <div className="flex items-end justify-between gap-4 border-b-2 border-[#111110] bg-[#FFE14D] px-5 py-4">
+          <div className="min-w-0">
+            <p className={cn(M, "text-[11px] font-medium uppercase tracking-[0.06em] text-[#3B3832]")}>Food · Library profile</p>
+            <p className={cn(D, "mt-1 text-[30px] leading-tight")}>Sourdough bakers</p>
+          </div>
+          <p className={cn(M, "shrink-0 text-[11px] text-[#3B3832]")}>Top creators · last 90 days</p>
+        </div>
+
+        <div className="flex flex-wrap gap-2 border-b-2 border-[#111110] px-5 py-3" aria-hidden>
+          {CREATOR_TABS.map((t, i) => (
+            <span
+              key={t}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border-2 border-[#111110] px-3 py-1 text-[13px] font-bold",
+                i === 0 ? "bg-[#C7F2D9] shadow-[2px_2px_0_#111110]" : "bg-[#F2EDE3] text-[#66625A]"
+              )}
+            >
+              <PlatformLogos platform={t} className="h-3.5 w-3.5" />
+              {t}
+            </span>
+          ))}
+        </div>
+
+        <ol>
+          {EXAMPLE_CREATORS.map((c, i) => (
+            <li
+              key={c.handle}
+              className={cn("grid grid-cols-[24px_1fr_auto] items-start gap-3 px-5 py-3.5", i > 0 && "border-t-[1.5px] border-[#DDD6C8]")}
+            >
+              <span className={cn(D, "text-2xl leading-7 text-[#0B6B45]")}>{i + 1}</span>
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-baseline gap-x-2 font-bold leading-7">
+                  {c.name}
+                  <span className="text-[13px] font-normal text-[#66625A]">{c.handle}</span>
+                </p>
+                <p className="text-[14px] leading-snug text-[#3B3832]">{c.about}</p>
+                <p className={cn(M, "mt-1 text-[11px] text-[#66625A]")}>
+                  {c.followers} followers · {c.rate} engagement rate
+                </p>
+              </div>
+              <div className="text-right">
+                <p className={cn(D, "text-[32px] leading-none tabular-nums")}>{c.eng}</p>
+                <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#66625A]">avg engagement</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+
+        <div className="border-t-2 border-[#111110] p-4">
+          <div className="flex items-center justify-between gap-3 rounded-xl border-2 border-[#111110] bg-[#C7F2D9] px-4 py-3 text-[15px]">
+            <span>
+              <span className="font-bold">Hidden gem:</span> @porchloafpete, 6K followers, out-engaging accounts 70&times; bigger
+            </span>
+            <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden />
+          </div>
+        </div>
+      </div>
+      <figcaption className={cn(M, "mt-4 text-[11px] text-[#66625A]")}>Top creators on a library profile. Example data; creators are made up.</figcaption>
     </figure>
   );
 }

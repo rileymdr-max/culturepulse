@@ -55,7 +55,7 @@ It's organised in five layers:
 | Compare | `/dashboard/compare` | **Hidden for now.** Removed from the nav and the Pro plan list; the page still exists but nothing links to it. Plan: rebuild it to compare subcultures from the Library (see MAINTENANCE-NOTES) |
 | Billing / Workspace / Admin | `/dashboard/billing`, `/workspace`, `/admin` | Plan, usage, Snapshot purchase; team and branding; sign-up approvals and setting plans by hand |
 
-Public pages: homepage `/`, `/login`, `/register`, `/onboarding` (2 steps: brand-handle audit → results; accounts with no plan and no Snapshot first choose between buying a Snapshot and seeing plans), `/join/[token]` (workspace invites).
+Public pages: homepage `/` (sections: hero, demo video, how it works, Audience Audit, Subculture Library with example top creators, briefs + alerts, pricing), `/login`, `/register`, `/onboarding` (2 steps: brand-handle audit → results; accounts with no plan and no Snapshot first choose between buying a Snapshot and seeing plans), `/join/[token]` (workspace invites).
 
 ---
 
@@ -498,6 +498,7 @@ Newest first. One line per change that affects anything in this playbook.
 
 | Date | Change |
 |---|---|
+| 2026-12-01 | Homepage: new **Subculture Library** section (nav link "Library") showing what a profile's Top creators list looks like, using made-up example creators. It replaces the small Library card; the Briefs and Alerts cards remain. |
 | 2026-12-01 | Library profiles get a **Top creators** section: up to 5 independent creators per platform (TikTok, Instagram, YouTube, X) ranked by average engagement per post over 90 days, with followers, views, engagement rate and what they make. Instagram now works properly for creators: found through its "popular reels" search and measured on posts old enough to have their likes. Comes with each refresh (~$1 more per profile) or on its own with `--creators-only`. Tested on Sourdough and Sneakerheads. |
 | 2026-11-19 | Library Live snapshots now listen to fans only. Claude plans where each subculture's fans talk (fan subreddits, fan hashtags, discussion phrases), and posts by the shows, brands, cast and press are left out. The comments on their posts are kept instead, as "Fans on official & press posts". Tested on Reality TV, Console Gaming and Surf (e.g. Reality TV TikTok: 0 → 61 fan videos). |
 | 2026-11-19 | Fixed a crash on Console Gaming's page (a profile update had dropped a list). Profile updates now keep any field Claude leaves out. |
