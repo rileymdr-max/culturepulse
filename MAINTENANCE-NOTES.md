@@ -43,10 +43,12 @@ _Last updated: December 9, 2026_
 - **Then:** let the waitlist know. Invite people one by one from Admin → Waitlist, or download the CSV and send one launch email.
 - To change the "January 2027" wording before then, edit `LAUNCH_LABEL` in `lib/launch.ts`.
 
-### Soon: get a culture-pulse.com inbox
-- **Right now:** the site *sends* from `hello@culture-pulse.com`, but the domain has no inbox (no MX record), so mail *to* any culture-pulse.com address bounces. Since Dec 9, 2026, replies to site emails go to rileymdr@gmail.com instead.
-- **Recommended:** Google Workspace through Squarespace (Domains → culture-pulse.com → Email), about $7–8/month: `meg@culture-pulse.com`, with `hello@` as a free alias. Squarespace adds the mail settings for you. The domain's current email rule (`v=spf1 -all`, meaning "this domain sends no mail itself") gets replaced during setup; that's expected and doesn't affect Resend.
-- **Then:** set `RESEND_REPLY_TO` in Vercel (Production and Preview) to the new address, redeploy, and send yourself a test. Or ask Claude to "switch site email replies to my new inbox".
+### Business email (meg@culture-pulse.com)
+- **Set up Dec 9, 2026:** Google Workspace Business Starter, 1 user, billed through Squarespace ($3.50/month for the first year, **then $7/month from Dec 2027**).
+- Site emails reply to it via the Vercel setting `RESEND_REPLY_TO` (Production and Preview). Delete that setting and replies fall back to rileymdr@gmail.com.
+- **If mail to culture-pulse.com stops arriving:** check Squarespace → Domains → culture-pulse.com → DNS still has Google's MX records, the `v=spf1 include:_spf.google.com ~all` TXT record and the `google._domainkey` TXT record. Resend's records (`send`, `resend._domainkey`) must stay too; they're separate.
+- **If Resend reports a bounce to a culture-pulse.com address**, it blocks that address. Remove it under the bounced email → "Remove email address".
+- **Free extra address:** add `hello@culture-pulse.com` as an alias in admin.google.com → Users → your user → Alternate emails.
 
 ### When waitlist follow-ups pick up: set up HubSpot (free CRM)
 - **Decided Dec 9, 2026:** start with the built-in waitlist (Admin → Waitlist), and add **HubSpot Free** once you're actively following up with **more than about 20 people**, or want to track deals (stages, emails, meeting notes) instead of just a list.
