@@ -61,6 +61,7 @@ const envSchema = z.object({
   // Resend — optional, email alerts/digests unavailable when absent
   RESEND_API_KEY: emptyStringToUndefined,
   RESEND_FROM: emptyStringToUndefined,
+  RESEND_REPLY_TO: emptyStringToUndefined,
 
   // Rate limiting (Upstash) — optional, in-memory fallback used when absent
   UPSTASH_REDIS_REST_URL: emptyUrl,

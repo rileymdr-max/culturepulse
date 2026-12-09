@@ -73,7 +73,7 @@ Public pages: homepage `/` (sections: hero, demo video, how it works, Audience A
 | Scheduled jobs | **Vercel Cron** (`vercel.json`) | Monitors every 6h, weekly digest Mondays 08:00 UTC |
 | Scraping | **Apify** actors | See §3 |
 | AI | **Anthropic Claude** (`claude-opus-5-5`) | See §4 |
-| Email | **Resend** from `hello@culture-pulse.com` | Breakout alerts, weekly digest, sign-up approvals, waitlist confirmations and invites |
+| Email | **Resend** from `hello@culture-pulse.com` | Breakout alerts, weekly digest, sign-up approvals, waitlist confirmations and invites. Replies go to your Gmail (`RESEND_REPLY_TO`), because culture-pulse.com has no inbox yet |
 | Payments | **Stripe** | Checkout, customer portal, webhook in `app/api/billing/` |
 | Charts | Recharts | |
 | Data fetching in the browser | TanStack Query (`hooks/`) | |
@@ -414,7 +414,7 @@ What the project runs on. **Check the actual plan and billing in each dashboard*
 | **Neon** | Postgres database (production + preview branches) | **Free** plan (1 GB storage, 100 compute hours/month). Project **culture pulse**, in your own Neon login (not the "Neon × Vercel" one) | console.neon.tech | `DATABASE_URL`, `DIRECT_URL` (separate for Production and Preview) |
 | **Apify** | All social scraping (§3) | **Scale** plan, $199/month (includes $199 of usage; since Nov 11, 2026). Estimated usage ~$60–100/month once auto-runs are on (5 monitors × 4/day; Bluesky and Twitch, added Dec 1, 2026, roughly doubled the earlier ~$35–40 estimate), more with more monitors/users. Still inside the $199 included | console.apify.com | `APIFY_API_TOKEN` |
 | **Anthropic** | Claude for profiles, audits, briefs (§4) | Prepaid credits, auto-reload to $50 when below $10 (~$40/month so far) | console.anthropic.com | `ANTHROPIC_API_KEY` |
-| **Resend** | Email (alerts, digest, approvals) | **Free** plan (3,000 emails/month). Sending domain `culture-pulse.com` verified | resend.com | `RESEND_API_KEY`, `RESEND_FROM` |
+| **Resend** | Email (alerts, digest, approvals, waitlist) | **Free** plan (3,000 emails/month). Sending domain `culture-pulse.com` verified. Sends only: the domain can't receive mail (no inbox yet) | resend.com | `RESEND_API_KEY`, `RESEND_FROM`, `RESEND_REPLY_TO` (optional; where replies go, defaults to rileymdr@gmail.com) |
 | **Stripe** | Subscriptions / payments | Checkout + portal + webhook built | dashboard.stripe.com | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_STARTER/PRO/AGENCY` (monthly), `STRIPE_PRICE_STARTER_ANNUAL/PRO_ANNUAL/AGENCY_ANNUAL`, `STRIPE_PRICE_SNAPSHOT` (one-time $499), `STRIPE_COUPON_SNAPSHOT_CREDIT` ($499 off, once), `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` |
 | **GitHub** | Code storage (`rileymdr-max/culturepulse`) | Push token **expires Feb 7, 2027** (see MAINTENANCE-NOTES) | github.com | — |
 | **Squarespace** | Domain registration + DNS for `culture-pulse.com` | Annual domain renewal | squarespace.com → Domains | — |
@@ -424,6 +424,8 @@ What the project runs on. **Check the actual plan and billing in each dashboard*
 | **Upstash Redis** (optional) | Rate limiting across servers | Not currently set up; app uses in-memory limits | upstash.com | `UPSTASH_REDIS_REST_URL/TOKEN` |
 
 Other required Vercel settings: `NEXTAUTH_SECRET` (login), `CRON_SECRET` (locks the scheduled jobs), `DEMO_SOURCE_EMAIL` (optional, which account the demo copies), `NEXT_PUBLIC_SIGNUPS_OPEN` (leave unset until launch; `true` opens sign-ups, §6).
+
+**Planned, not set up yet: a culture-pulse.com inbox** (Google Workspace, about $7–8/month per address, bought through Squarespace). Until then nobody can email a culture-pulse.com address, and replies to site emails go to your Gmail. Once it works, set `RESEND_REPLY_TO` in Vercel (Production and Preview) to the new address and redeploy.
 
 **Planned, not set up yet: HubSpot (free CRM).** For following up with waitlist leads once there are more than about 20 active conversations. Until then the waitlist lives in Admin → Waitlist. See MAINTENANCE-NOTES for when and how.
 
@@ -529,6 +531,7 @@ Newest first. One line per change that affects anything in this playbook.
 
 | Date | Change |
 |---|---|
+| 2026-12-09 | Replies to any email the site sends now go to your Gmail instead of bouncing (culture-pulse.com can send email but has no inbox yet). Change where they go with the `RESEND_REPLY_TO` setting. Site emails that fail to send are now logged with the reason. |
 | 2026-12-09 | **Pre-launch waitlist:** sign-ups are closed until January. The site's "Get started" buttons now say "Request early access" and go to a short form at `/waitlist`; nobody gets an account without an invite. New **Admin → Waitlist** tab to invite people (personal link, auto-approved), remove them, or download a CSV. Turn sign-ups back on with the `NEXT_PUBLIC_SIGNUPS_OPEN` setting. HubSpot noted as the CRM to add later. |
 | 2026-12-09 | **Pricing v3:** Starter $349, Pro $1,195, Studio $3,500 (7 brands, 15 audits, 25 monitors, 100 briefs, 7 workspaces), Enterprise from $8,000. Only Enterprise is unlimited; Pro and Studio now pick 25 / 50 library profiles. Monitors refresh once a day on Starter, twice on Pro, 4× on Studio and Enterprise. The same brand can be re-audited once a week (daily on Enterprise). Added the break-even notes to §6. |
 | 2026-12-01 | Top creators: a re-run now keeps a platform's existing creators when its scrape fails (e.g. a TikTok timeout) instead of wiping them. Instagram creator search no longer fails on names with punctuation (Tabletop "D&D", Women's Sports, Indie Hackers). |
