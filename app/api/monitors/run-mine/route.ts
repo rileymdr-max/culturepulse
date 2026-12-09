@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSession, serverError } from "@/lib/api-helpers";
 import { prisma } from "@/lib/prisma";
-import { runMonitors } from "@/lib/monitor-engine";
+import { runMonitors, splitDueMonitors } from "@/lib/monitor-engine";
 
 // "Run all now" on the Signal Board: runs only the signed-in user's active
 // monitors. The scheduled job for everyone lives at /api/monitors/run.
@@ -43,8 +43,13 @@ export async function POST() {
       orderBy: { lastRunAt: { sort: "asc", nulls: "first" } },
     });
 
-    const summary = await runMonitors(monitors, { logTag: "monitors/run-mine" });
-    return NextResponse.json(summary);
+    // Monitors refreshed more recently than the plan allows wait their turn.
+    const { due, waiting } = await splitDueMonitors(monitors);
+    const summary = await runMonitors(due, { logTag: "monitors/run-mine" });
+    const nextRunAt = waiting.length
+      ? new Date(Math.min(...waiting.map((w) => w.nextRunAt.getTime()))).toISOString()
+      : null;
+    return NextResponse.json({ ...summary, waiting: waiting.length, nextRunAt });
   } catch (err) {
     console.error("[monitors/run-mine]", err);
     return serverError();

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { MONITOR_REFRESH_COPY } from "@/lib/monitor-schedule";
+import { monitorRefreshCopy } from "@/lib/monitor-schedule";
+import { useCurrentPlan } from "@/hooks/use-billing";
 import {
   ArrowLeft, ArrowRight, Bell, Check, Loader2, FileText, TrendingUp, TrendingDown, Minus, Lock, Plus,
   Hash, MessageSquareQuote, Footprints, CalendarClock, Users, Star, Swords, Heart, Compass,
@@ -359,6 +360,7 @@ const SIGNAL_PLATFORM_LABEL: Record<string, string> = {
 };
 
 function LiveSignal({ monitor }: { monitor: MonitorData }) {
+  const plan = useCurrentPlan();
   const { signal } = monitor;
   const hasData = monitor.snapshots.length > 0;
 
@@ -367,7 +369,7 @@ function LiveSignal({ monitor }: { monitor: MonitorData }) {
       <div className={cn(BOX, "flex flex-wrap items-center justify-between gap-3 bg-card px-5 py-4 text-sm")}>
         <span className="flex items-center gap-2.5 text-muted-foreground">
           <Activity className="h-4 w-4 shrink-0 text-foreground" aria-hidden />
-          On your Signal Board. The Breakout Score appears after the first run; {MONITOR_REFRESH_COPY}.
+          On your Signal Board. The Breakout Score appears after the first run; {monitorRefreshCopy(plan)}.
         </span>
         <Link href="/dashboard/monitors" className="group inline-flex items-center gap-1 font-semibold text-primary">
           Open Signal Board
@@ -480,7 +482,7 @@ function LockedProfile({ s, access }: { s: SubcultureSummary; access: LibraryAcc
         ) : (
           <Link href="/dashboard/billing">
             <Button>
-              {access.pickLimit === 0 ? "See plans" : "Get the full library on Pro"} <ArrowRight className="h-4 w-4" />
+              {access.pickLimit === 0 ? "See plans" : "Upgrade for more picks"} <ArrowRight className="h-4 w-4" />
             </Button>
           </Link>
         )}

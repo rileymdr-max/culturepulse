@@ -79,7 +79,8 @@ function AuditAllowance() {
   const auditsLeft = brandAudits === -1 ? Infinity : Math.max(0, brandAudits - data.usage.brandAuditsThisMonth);
   const parts: string[] = [];
   if (brandAudits !== 0) {
-    parts.push(brandAudits === -1 ? "Unlimited Brand Audits (once a day per brand)" : `${auditsLeft} of ${brandAudits} new brands left to audit this month (re-runs are free, once a day)`);
+    const rerun = plan.limits.auditRerunDays <= 1 ? "once a day" : "once a week";
+    parts.push(brandAudits === -1 ? `Unlimited Brand Audits (${rerun} per brand)` : `${auditsLeft} of ${brandAudits} new brands left to audit this month (re-runs are free, ${rerun} per brand)`);
     if (brandSlots !== -1) parts.push(`${data.usage.brands.length} of ${brandSlots} brand${brandSlots === 1 ? "" : "s"} in use`);
   }
   if (credits > 0) parts.push(`${credits} Snapshot audit${credits === 1 ? "" : "s"} ready`);

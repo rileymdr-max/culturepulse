@@ -65,7 +65,7 @@ export default async function HomePage() {
               </a>
             </div>
             <p className="mt-4 text-sm text-[#66625A]">
-              Plans from $299/mo · or a one-time $499 Brand Culture Snapshot
+              Plans from $349/mo · or a one-time $499 Brand Culture Snapshot
             </p>
             <p className={cn(M, "mt-10 text-xs uppercase tracking-[0.08em] text-[#66625A]")}>
               Listening across {PLATFORMS.join(" · ")}

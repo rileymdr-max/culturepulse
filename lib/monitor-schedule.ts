@@ -1,3 +1,5 @@
+import { monitorRefreshLabel } from "@/lib/plans";
+
 /**
  * Automatic monitor runs (Vercel Cron, every 6 hours at :00 UTC).
  *
@@ -9,7 +11,12 @@
  */
 export const MONITOR_AUTO_RUN = false;
 
-/** Shown wherever the app tells users how often monitors refresh. */
-export const MONITOR_REFRESH_COPY = MONITOR_AUTO_RUN
-  ? "monitors refresh every 6 hours"
-  : "monitors refresh when you click Run all now on the Signal Board";
+/**
+ * Shown wherever the app tells users how often monitors refresh. Refresh speed
+ * depends on the plan (Starter once a day, Pro twice, Studio/Enterprise 4×).
+ */
+export function monitorRefreshCopy(userPlan: string): string {
+  return MONITOR_AUTO_RUN
+    ? `monitors refresh ${monitorRefreshLabel(userPlan)} on your plan`
+    : `monitors refresh when you click Run all now on the Signal Board (up to ${monitorRefreshLabel(userPlan)} on your plan)`;
+}

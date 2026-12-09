@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { enrichSubcultureWithSignals, recheckInstagramEngagement } from "@/lib/subculture-enricher";
 import { computeAccelerationSignal, type SnapshotLike } from "@/lib/acceleration";
 import { sendBreakoutAlert } from "@/lib/email";
-import { getEffectivePlan, getPlan } from "@/lib/plans";
+import { getEffectivePlan, getPlan, isAdminEmail, nextMonitorRunAt } from "@/lib/plans";
 import type { Monitor, Subculture } from "@prisma/client";
 import type { TwitchCategory } from "@/lib/types/subculture";
 
@@ -326,7 +326,38 @@ export async function runMonitors(
   return summary;
 }
 
-export async function runAllActiveMonitors(): Promise<MonitorRunSummary> {
+/**
+ * Splits monitors into those due to run and those waiting, by each owner's
+ * plan (Starter once a day, Pro twice, Studio and Enterprise 4×). Monitor
+ * scraping is the biggest per-customer cost, so manual runs follow the same
+ * rule as the scheduled ones. The admin account is never held back.
+ */
+export async function splitDueMonitors<T extends Monitor>(
+  monitors: T[],
+  now = new Date()
+): Promise<{ due: T[]; waiting: { monitor: T; nextRunAt: Date }[] }> {
+  const userIds = Array.from(new Set(monitors.map((m) => m.userId)));
+  const users = userIds.length
+    ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, email: true, plan: true } })
+    : [];
+  const byId = new Map(users.map((u) => [u.id, u]));
+
+  const due: T[] = [];
+  const waiting: { monitor: T; nextRunAt: Date }[] = [];
+  for (const monitor of monitors) {
+    const owner = byId.get(monitor.userId);
+    if (!owner || isAdminEmail(owner.email)) {
+      due.push(monitor);
+      continue;
+    }
+    const nextRunAt = nextMonitorRunAt(monitor.lastRunAt, getEffectivePlan(owner.email, owner.plan));
+    if (!nextRunAt || nextRunAt <= now) due.push(monitor);
+    else waiting.push({ monitor, nextRunAt });
+  }
+  return { due, waiting };
+}
+
+export async function runAllActiveMonitors(): Promise<MonitorRunSummary & { waiting: number }> {
   const monitors = await prisma.monitor.findMany({
     // The demo account holds copies of another account's monitors; never run them.
     where: { status: "active", user: { email: { not: DEMO_EMAIL } } },
@@ -334,5 +365,7 @@ export async function runAllActiveMonitors(): Promise<MonitorRunSummary> {
     // Least recently run first, so anything skipped on a busy run goes first next time.
     orderBy: { lastRunAt: { sort: "asc", nulls: "first" } },
   });
-  return runMonitors(monitors, { logTag: "monitors/run" });
+  const { due, waiting } = await splitDueMonitors(monitors);
+  const summary = await runMonitors(due, { logTag: "monitors/run" });
+  return { ...summary, waiting: waiting.length };
 }

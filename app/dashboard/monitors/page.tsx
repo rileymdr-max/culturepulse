@@ -14,7 +14,7 @@ import { NavHeader } from "@/components/nav-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { signalTier, type SignalTier } from "@/lib/signal-tier";
-import { MONITOR_AUTO_RUN, MONITOR_REFRESH_COPY } from "@/lib/monitor-schedule";
+import { MONITOR_AUTO_RUN, monitorRefreshCopy } from "@/lib/monitor-schedule";
 import {
   BRAND_ROOT, D, M, F2, PANEL, EYEBROW, BTN_GO_SM, BTN_LINE_SM, BTN_GHOST_SM,
 } from "@/components/marketing/brand";
@@ -29,8 +29,9 @@ import {
 } from "@/hooks/use-monitors";
 import { useCreateBrief } from "@/hooks/use-briefs";
 import { useCurrentPlan } from "@/hooks/use-billing";
-import { getPlan } from "@/lib/plans";
+import { getPlan, isAdminEmail, monitorRefreshLabel, nextMonitorRunAt } from "@/lib/plans";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSession } from "next-auth/react";
 
 const PLATFORM_LABEL: Record<string, string> = {
   reddit: "Reddit",
@@ -161,11 +162,12 @@ const AXIS_TICK = { fontSize: 11, fill: F2.muted };
 
 function VolumeChart({ snapshots }: { snapshots: MonitorData["snapshots"] }) {
   const data = buildChartData(snapshots);
+  const refreshCopy = monitorRefreshCopy(useCurrentPlan());
 
   if (data.length < 2) {
     return (
       <div className="flex min-h-16 items-center rounded-xl bg-[#F2EDE3] px-4 py-3 text-sm text-[#5E5A52]">
-        Engagement chart appears after the second run. {MONITOR_REFRESH_COPY.charAt(0).toUpperCase() + MONITOR_REFRESH_COPY.slice(1)}.
+        Engagement chart appears after the second run. {refreshCopy.charAt(0).toUpperCase() + refreshCopy.slice(1)}.
       </div>
     );
   }
@@ -269,7 +271,11 @@ function MonitorCard({ monitor }: { monitor: MonitorData }) {
   const { mutate: runNow, isPending: isRunning } = useRunMonitor();
   const { mutate: createBrief, isPending: isGeneratingBrief, data: briefResult } = useCreateBrief();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const { limits } = getPlan(useCurrentPlan());
+  const plan = useCurrentPlan();
+  const { limits } = getPlan(plan);
+  const { data: session } = useSession();
+  const nextRunAt = isAdminEmail(session?.user?.email) ? null : nextMonitorRunAt(monitor.lastRunAt, plan);
+  const tooSoon = !!nextRunAt && nextRunAt > new Date();
 
   const { signal } = monitor;
   const tier = signalTier(signal);
@@ -418,12 +424,18 @@ function MonitorCard({ monitor }: { monitor: MonitorData }) {
         <button
           type="button"
           className={BTN_GHOST_SM}
-          disabled={isRunning || !isActive}
+          disabled={isRunning || !isActive || tooSoon}
           onClick={() => runNow(monitor.id)}
-          title={!isActive ? "Resume this monitor to run it" : undefined}
+          title={
+            !isActive
+              ? "Resume this monitor to run it"
+              : tooSoon
+                ? `Your plan refreshes monitors ${monitorRefreshLabel(plan)}. Next refresh from ${nextRunAt!.toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}.`
+                : undefined
+          }
         >
           <RefreshCw className={cn("h-3.5 w-3.5", isRunning && "animate-spin")} />
-          {isRunning ? "Running…" : "Run now"}
+          {isRunning ? "Running…" : tooSoon ? "Refreshed" : "Run now"}
         </button>
 
         <Link href={`/dashboard/subcultures/${monitor.subculture.slug}`} className={BTN_GHOST_SM}>
@@ -500,8 +512,9 @@ export default function SignalBoardPage() {
   const [sort, setSort] = useState<SortKey>("score");
   const [isRunningAll, setIsRunningAll] = useState(false);
   const [runAllResult, setRunAllResult] = useState<
-    { ran: number; failed: number; skipped: number; alreadyRunning?: boolean } | null
+    { ran: number; failed: number; skipped: number; waiting?: number; alreadyRunning?: boolean } | null
   >(null);
+  const plan = useCurrentPlan();
   const queryClient = useQueryClient();
   const nextRun = useNextCronRun();
 
@@ -598,6 +611,8 @@ export default function SignalBoardPage() {
                   Ran {runAllResult.ran} monitor{runAllResult.ran !== 1 && "s"}
                   {runAllResult.failed > 0 && ` · ${runAllResult.failed} failed`}
                   {runAllResult.skipped > 0 && ` · ${runAllResult.skipped} skipped (budget limit)`}
+                  {(runAllResult.waiting ?? 0) > 0 &&
+                    ` · ${runAllResult.waiting} already fresh (your plan refreshes ${monitorRefreshLabel(plan)})`}
                 </>
               )}
             </span>
@@ -667,7 +682,7 @@ export default function SignalBoardPage() {
           <div className="mt-8 rounded-2xl border-2 border-dashed border-[#111110] bg-[#FFFDF8] px-6 py-16 text-center">
             <h2 className="text-xl font-bold">No subcultures on your Signal Board yet</h2>
             <p className="mx-auto mt-2 max-w-md text-[#5E5A52]">
-              Open any profile in the Library and choose Start monitoring. Its Breakout Score updates after each run; {MONITOR_REFRESH_COPY}.
+              Open any profile in the Library and choose Start monitoring. Its Breakout Score updates after each run; {monitorRefreshCopy(plan)}.
             </p>
             <Link href="/dashboard/subcultures" className={cn(BTN_GO_SM, "mt-6 h-11 px-5 text-[15px]")}>
               <BookOpen className="h-4 w-4" aria-hidden />Browse the Library

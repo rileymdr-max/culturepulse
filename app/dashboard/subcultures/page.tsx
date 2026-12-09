@@ -337,7 +337,7 @@ export default function SubculturesPage() {
               )}
               {picksLeft === 0 && (
                 <Link href="/dashboard/billing" className="font-semibold underline decoration-2 underline-offset-4">
-                  Pro includes the full library
+                  Upgrade for more picks
                 </Link>
               )}
             </span>

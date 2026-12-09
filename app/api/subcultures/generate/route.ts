@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
   if (!plan) return serverError("User not found.");
   const { limits, name: planName } = getPlan(plan);
   if (!limits.discovery) {
-    return paymentRequired("Discover search is included on every plan, from Starter at $299/mo.");
+    return paymentRequired("Discover search is included on every plan, from Starter at $349/mo.");
   }
   if (save) {
     if (limits.customSubcultures === 0) {
