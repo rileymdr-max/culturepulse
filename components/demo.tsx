@@ -14,6 +14,7 @@ import { Loader2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BTN_GO, CARD } from "@/components/marketing/brand";
 import { DEMO_BLOCKED_CODE } from "@/lib/demo-policy";
+import { SIGNUPS_OPEN, SIGNUP_HREF } from "@/lib/launch";
 
 export const BOOK_DEMO_HREF = "https://calendly.com/rileymdr/30min";
 
@@ -89,10 +90,10 @@ export function DemoBanner() {
             </a>
             <button
               type="button"
-              onClick={() => signOut({ callbackUrl: "/register" })}
+              onClick={() => signOut({ callbackUrl: SIGNUP_HREF })}
               className="rounded-full bg-[#111110] px-3.5 py-1.5 font-bold text-[#F2EDE3] hover:bg-[#2A2925]"
             >
-              Start free
+              {SIGNUPS_OPEN ? "Start free" : "Get early access"}
             </button>
           </div>
         </div>
@@ -119,16 +120,19 @@ export function DemoBanner() {
               That&rsquo;s a live run
             </h2>
             <p className="mt-3 text-[15px] leading-relaxed text-[#3B3832]">
-              The demo is read-only, so it can&rsquo;t run new searches, audits or briefs. Create a free account to
-              run your own, or book a walkthrough and we&rsquo;ll run it with you.
+              The demo is read-only, so it can&rsquo;t run new searches, audits or briefs.{" "}
+              {SIGNUPS_OPEN
+                ? "Create a free account to run your own"
+                : "Join the early-access list to run your own"}
+              , or book a walkthrough and we&rsquo;ll run it with you.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={() => signOut({ callbackUrl: "/register" })}
+                onClick={() => signOut({ callbackUrl: SIGNUP_HREF })}
                 className={cn(BTN_GO, "px-6 py-3 text-base")}
               >
-                Start free
+                {SIGNUPS_OPEN ? "Start free" : "Get early access"}
               </button>
               <a
                 href={BOOK_DEMO_HREF}

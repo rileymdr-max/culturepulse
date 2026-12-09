@@ -11,8 +11,8 @@ import { DemoVideoButton } from "@/components/marketing/demo-video-button";
 import { PlatformLogos } from "@/components/platform-logo";
 import { cn } from "@/lib/utils";
 import { BRAND_ROOT, D, M, CARD, BTN_GO, BTN_INK, STICKER, Wordmark } from "@/components/marketing/brand";
+import { SIGNUPS_OPEN, SIGNUP_HREF, SIGNUP_LABEL, LAUNCH_LABEL } from "@/lib/launch";
 
-const SIGNUP_HREF = "/register";
 const DEMO_HREF = "https://calendly.com/rileymdr/30min";
 const BTN_OUTLINE =
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full border-2 border-current px-7 py-[14px] text-[17px] font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4";
@@ -52,7 +52,7 @@ export default async function HomePage() {
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3 lg:gap-x-2.5">
               <PendingLink href={SIGNUP_HREF} arrow className={cn(BTN_GO, "lg:px-5 lg:text-base")}>
-                Find your first breakout
+                {SIGNUPS_OPEN ? "Find your first breakout" : "Request early access"}
               </PendingLink>
               <DemoVideoButton className="lg:px-5 lg:text-base" />
               <a
@@ -65,7 +65,9 @@ export default async function HomePage() {
               </a>
             </div>
             <p className="mt-4 text-sm text-[#66625A]">
-              Plans from $349/mo · or a one-time $499 Brand Culture Snapshot
+              {SIGNUPS_OPEN
+                ? "Plans from $349/mo · or a one-time $499 Brand Culture Snapshot"
+                : `Opening ${LAUNCH_LABEL} · plans from $349/mo`}
             </p>
             <p className={cn(M, "mt-10 text-xs uppercase tracking-[0.08em] text-[#66625A]")}>
               Listening across {PLATFORMS.join(" · ")}
@@ -260,9 +262,13 @@ export default async function HomePage() {
             <div>
               <h2 className={cn(D, "text-6xl leading-[0.9] sm:text-7xl lg:text-8xl")}>
                 Find your first <br className="hidden sm:inline" />
-                <span className="text-[#FFE14D]">breakout</span> today.
+                <span className="text-[#FFE14D]">breakout</span> {SIGNUPS_OPEN ? "today" : "first"}.
               </h2>
-              <p className="mt-5 text-lg text-[#F2EDE3]/80">Start with a $499 Brand Culture Snapshot, credited toward your first month.</p>
+              <p className="mt-5 text-lg text-[#F2EDE3]/80">
+                {SIGNUPS_OPEN
+                  ? "Start with a $499 Brand Culture Snapshot, credited toward your first month."
+                  : `We open in ${LAUNCH_LABEL}. Join the list and we'll bring you in early.`}
+              </p>
             </div>
             <div className="flex flex-wrap gap-4">
               <PendingLink
@@ -270,7 +276,7 @@ export default async function HomePage() {
                 arrow
                 className={cn(BTN_GO, "bg-[#F2EDE3] text-[#111110] focus-visible:outline-[#F2EDE3]")}
               >
-                Get started
+                {SIGNUPS_OPEN ? "Get started" : "Join the waitlist"}
               </PendingLink>
               <a
                 href={DEMO_HREF}
@@ -321,7 +327,14 @@ function SiteNav() {
             Sign in
           </Link>
           <PendingLink href={SIGNUP_HREF} className={BTN_INK}>
-            Get started
+            {SIGNUPS_OPEN ? (
+              SIGNUP_LABEL
+            ) : (
+              <>
+                <span className="sm:hidden">Early access</span>
+                <span className="hidden sm:inline">{SIGNUP_LABEL}</span>
+              </>
+            )}
           </PendingLink>
         </div>
       </div>

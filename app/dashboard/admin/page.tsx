@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   Layers, Radio, CheckCircle2, Archive, Clock, Search,
   ChevronDown, ChevronRight, Users, BarChart2, Sparkles, Eye, EyeOff,
-  MonitorPlay, FileText, ScanFace, RefreshCw, Check,
+  MonitorPlay, FileText, ScanFace, RefreshCw, Check, ListChecks, Download, Send, Copy,
 } from "lucide-react";
 import { NavHeader } from "@/components/nav-header";
 import { Button } from "@/components/ui/button";
@@ -48,13 +48,13 @@ interface AuditLogEntry {
 export default function AdminPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
-  const [tab, setTab] = useState<"signups" | "library" | "audits" | "demo">("library");
+  const [tab, setTab] = useState<"waitlist" | "signups" | "library" | "audits" | "demo">("library");
   const [pendingCount, setPendingCount] = useState(0);
 
-  // Deep link from the "new sign-up" email: /dashboard/admin?tab=signups
+  // Deep links from the "new sign-up" / waitlist emails: /dashboard/admin?tab=signups
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "signups" || t === "library" || t === "audits" || t === "demo") setTab(t);
+    if (t === "waitlist" || t === "signups" || t === "library" || t === "audits" || t === "demo") setTab(t);
   }, []);
 
   useEffect(() => {
@@ -92,6 +92,7 @@ export default function AdminPage() {
         {/* Tab bar */}
         <div className="flex gap-1 border-b border-border">
           {([
+            { key: "waitlist", label: "Waitlist", icon: ListChecks },
             { key: "signups", label: pendingCount ? `Sign-ups (${pendingCount})` : "Sign-ups", icon: Users },
             { key: "library", label: "Subculture Library", icon: Layers },
             { key: "audits",  label: "Audit History",      icon: BarChart2 },
@@ -113,6 +114,7 @@ export default function AdminPage() {
           ))}
         </div>
 
+        {tab === "waitlist" && <WaitlistTab />}
         <SignupsTab visible={tab === "signups"} onPendingCount={setPendingCount} />
         {tab === "library" && <LibraryTab />}
         {tab === "audits"  && <AuditsTab />}
@@ -489,6 +491,173 @@ function SignupsTab({ visible, onPendingCount }: { visible: boolean; onPendingCo
           </div>
         )}
       </section>
+    </div>
+  );
+}
+
+// ─── Waitlist tab ─────────────────────────────────────────────────────────────
+
+interface WaitlistRow {
+  id: string;
+  name: string;
+  email: string;
+  company: string | null;
+  role: string | null;
+  useCase: string | null;
+  planInterest: string | null;
+  source: string | null;
+  createdAt: string;
+  invitedAt: string | null;
+  joinedAt: string | null;
+}
+
+const PLAN_INTEREST_LABEL: Record<string, string> = {
+  starter: "Starter", pro: "Pro", agency: "Studio", enterprise: "Enterprise", snapshot: "Snapshot",
+};
+
+function WaitlistTab() {
+  const [rows, setRows] = useState<WaitlistRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; link?: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const load = () =>
+    fetch("/api/admin/waitlist")
+      .then((r) => r.json())
+      .then((d) => setRows(d.entries ?? []))
+      .finally(() => setLoading(false));
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function act(row: WaitlistRow, action: "invite" | "remove") {
+    if (action === "remove" && !window.confirm(`Remove ${row.email} from the waitlist?`)) return;
+    if (action === "invite" && row.invitedAt && !window.confirm(`Send ${row.email} their invite again?`)) return;
+    setBusy(row.id);
+    setNotice(null);
+    setCopied(false);
+    try {
+      const res = await fetch(`/api/admin/waitlist/${row.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const d = await res.json();
+      if (!res.ok) setNotice({ text: d.error ?? "Something went wrong." });
+      else if (action === "invite")
+        setNotice({
+          text: d.emailed
+            ? `Invite sent to ${row.email}. Their personal link is below if you'd like to send it yourself too.`
+            : `The invite email didn't send. Copy their personal link and send it to ${row.email} yourself.`,
+          link: d.link,
+        });
+      else setNotice({ text: `Removed ${row.email}.` });
+      await load();
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const fmt = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const waiting = rows.filter((r) => !r.invitedAt).length;
+  const invited = rows.filter((r) => r.invitedAt && !r.joinedAt).length;
+  const joined = rows.filter((r) => r.joinedAt).length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="flex-1 min-w-[240px] text-sm text-muted-foreground">
+          {loading
+            ? "Loading…"
+            : `${rows.length} on the list · ${waiting} waiting · ${invited} invited · ${joined} joined`}
+        </p>
+        <a
+          href="/api/admin/waitlist?format=csv"
+          className="inline-flex items-center rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium hover:bg-muted"
+        >
+          <Download className="h-3.5 w-3.5 mr-1.5" />
+          Download CSV
+        </a>
+      </div>
+
+      {notice && (
+        <div className="rounded-lg border border-border bg-card px-4 py-3 text-sm space-y-2">
+          <p>{notice.text}</p>
+          {notice.link && (
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="flex-1 min-w-0 truncate rounded bg-muted px-2 py-1 text-xs">{notice.link}</code>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => navigator.clipboard.writeText(notice.link!).then(() => setCopied(true))}
+              >
+                <Copy className="h-3.5 w-3.5 mr-1.5" />
+                {copied ? "Copied" : "Copy link"}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {loading ? (
+        <Skeleton className="h-20 rounded-lg" />
+      ) : rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          No one yet. People who use &ldquo;Request early access&rdquo; on the site appear here, and you&rsquo;ll get an
+          email for each one.
+        </p>
+      ) : (
+        <div className="rounded-xl border border-border overflow-hidden divide-y divide-border">
+          {rows.map((r) => (
+            <div key={r.id} className="bg-card flex flex-wrap items-start gap-3 px-4 py-3">
+              <div className="flex-1 min-w-[240px] space-y-1">
+                <p className="text-sm font-medium text-foreground">
+                  {r.name}
+                  {(r.role || r.company) && (
+                    <span className="font-normal text-muted-foreground">
+                      {" "}· {[r.role, r.company].filter(Boolean).join(", ")}
+                    </span>
+                  )}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {r.email} · joined list {fmt(r.createdAt)}
+                  {r.source && <> · from {r.source}</>}
+                  {r.planInterest && <> · interested in {PLAN_INTEREST_LABEL[r.planInterest] ?? r.planInterest}</>}
+                </p>
+                {r.useCase && <p className="text-xs text-foreground/80 italic">&ldquo;{r.useCase}&rdquo;</p>}
+              </div>
+              <div className="flex items-center gap-2">
+                {r.joinedAt ? (
+                  <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+                    Account made {fmt(r.joinedAt)}
+                  </span>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant={r.invitedAt ? "outline" : "default"}
+                    disabled={busy === r.id}
+                    onClick={() => act(r, "invite")}
+                  >
+                    <Send className="h-3.5 w-3.5 mr-1.5" />
+                    {r.invitedAt ? `Invited ${fmt(r.invitedAt)} · resend` : "Invite"}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy === r.id}
+                  onClick={() => act(r, "remove")}
+                  className="text-muted-foreground hover:text-destructive"
+                >
+                  Remove
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

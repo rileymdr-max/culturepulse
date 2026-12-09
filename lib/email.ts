@@ -1,4 +1,4 @@
-import { Resend } from "resend";
+import { Resend, type CreateEmailOptions } from "resend";
 import { env } from "@/lib/env";
 
 let _resend: Resend | null = null;
@@ -7,6 +7,18 @@ function getResend(): Resend {
   if (!env.RESEND_API_KEY) throw new Error("RESEND_API_KEY is not configured");
   if (!_resend) _resend = new Resend(env.RESEND_API_KEY);
   return _resend;
+}
+
+/**
+ * Sends one email. The Resend SDK reports failures (unverified sender,
+ * bad key, rate limit) by returning `{ error }` instead of throwing, so
+ * turn that into a thrown error: callers' try/catch then logs it.
+ */
+async function sendEmail(message: CreateEmailOptions): Promise<void> {
+  const { error } = await getResend().emails.send(message);
+  if (error) {
+    throw new Error(`Resend rejected email "${message.subject}" from ${message.from}: ${error.name}: ${error.message}`);
+  }
 }
 
 const FROM = env.RESEND_FROM ?? "CulturePulse <alerts@culturepulse.app>";
@@ -145,8 +157,7 @@ function breakoutAlertHtml(p: BreakoutAlertPayload): string {
 }
 
 export async function sendBreakoutAlert(payload: BreakoutAlertPayload): Promise<void> {
-  const resend = getResend();
-  await resend.emails.send({
+  await sendEmail({
     from: FROM,
     to: payload.toEmail,
     subject: `Breakout: ${payload.subcultureName} hit ${payload.breakoutScore}`,
@@ -226,8 +237,7 @@ function weeklyDigestHtml(p: WeeklyDigestPayload): string {
 
 export async function sendWeeklyDigest(payload: WeeklyDigestPayload): Promise<void> {
   if (payload.monitors.length === 0) return;
-  const resend = getResend();
-  await resend.emails.send({
+  await sendEmail({
     from: FROM,
     to: payload.toEmail,
     subject: `CulturePulse weekly digest — ${payload.weekOf}`,
@@ -260,7 +270,7 @@ function simpleEmailHtml(heading: string, paragraphs: string[], cta: { label: st
 
 /** Tells the admin someone signed up and is waiting for approval. */
 export async function sendSignupRequest(payload: { toEmail: string; name: string; email: string }): Promise<void> {
-  await getResend().emails.send({
+  await sendEmail({
     from: FROM,
     to: payload.toEmail,
     subject: `New CulturePulse sign-up: ${payload.name}`,
@@ -276,7 +286,7 @@ export async function sendSignupRequest(payload: { toEmail: string; name: string
 /** Tells a new user their account was approved. */
 export async function sendAccountApproved(payload: { toEmail: string; toName: string | null }): Promise<void> {
   const first = payload.toName?.split(" ")[0];
-  await getResend().emails.send({
+  await sendEmail({
     from: FROM,
     to: payload.toEmail,
     subject: "You're in: your CulturePulse account is ready",
@@ -285,6 +295,80 @@ export async function sendAccountApproved(payload: { toEmail: string; toName: st
       ["Your CulturePulse account has been approved. Sign in to set up your first monitor and see which subcultures are about to break out."],
       { label: "Sign in", href: `${SITE_URL}/login` },
       "Account approved"
+    ),
+  });
+}
+
+// ─── Waitlist ─────────────────────────────────────────────────────────────────
+
+/** Confirms to a visitor that they're on the pre-launch waitlist. */
+export async function sendWaitlistConfirmation(payload: { toEmail: string; toName: string; launchLabel: string }): Promise<void> {
+  const first = payload.toName.split(" ")[0];
+  await sendEmail({
+    from: FROM,
+    to: payload.toEmail,
+    subject: "You're on the CulturePulse early-access list",
+    html: simpleEmailHtml(
+      `You're on the list, ${escHtml(first)}`,
+      [
+        `Thanks for your interest in CulturePulse. We open in ${escHtml(payload.launchLabel)} and are bringing people in a few at a time.`,
+        "We'll be in touch personally with your invite. In the meantime, you can watch the demo or book a walkthrough.",
+      ],
+      { label: "See how it works", href: `${SITE_URL}/#demo` },
+      "Early access"
+    ),
+  });
+}
+
+/** Tells the admin someone joined the waitlist. */
+export async function sendWaitlistAlert(payload: {
+  toEmail: string;
+  name: string;
+  email: string;
+  company?: string | null;
+  role?: string | null;
+  planInterest?: string | null;
+  source?: string | null;
+  useCase?: string | null;
+}): Promise<void> {
+  const facts = [
+    payload.company && `Company: ${escHtml(payload.company)}`,
+    payload.role && `Role: ${escHtml(payload.role)}`,
+    payload.planInterest && `Interested in: ${escHtml(payload.planInterest)}`,
+    payload.source && `Came from: ${escHtml(payload.source)}`,
+  ].filter(Boolean) as string[];
+  await sendEmail({
+    from: FROM,
+    to: payload.toEmail,
+    subject: `Waitlist: ${payload.name}${payload.company ? ` (${payload.company})` : ""}`,
+    html: simpleEmailHtml(
+      "New early-access request",
+      [
+        `<strong>${escHtml(payload.name)}</strong> (${escHtml(payload.email)}) joined the waitlist.`,
+        ...(facts.length ? [facts.join("<br>")] : []),
+        ...(payload.useCase ? [`&ldquo;${escHtml(payload.useCase)}&rdquo;`] : []),
+      ],
+      { label: "Open the waitlist", href: `${SITE_URL}/dashboard/admin?tab=waitlist` },
+      "Waitlist"
+    ),
+  });
+}
+
+/** Sends a waitlist member their personal link to create an account. */
+export async function sendWaitlistInvite(payload: { toEmail: string; toName: string; token: string }): Promise<void> {
+  const first = payload.toName.split(" ")[0];
+  await sendEmail({
+    from: FROM,
+    to: payload.toEmail,
+    subject: "Your CulturePulse early access is ready",
+    html: simpleEmailHtml(
+      `You're in, ${escHtml(first)}`,
+      [
+        "Your early-access spot for CulturePulse is ready. Use the button below to create your account. It's set up for you, so there's no waiting for approval.",
+        "This link is just for you; please don't forward it.",
+      ],
+      { label: "Create your account", href: `${SITE_URL}/register?invite=${encodeURIComponent(payload.token)}` },
+      "Early access"
     ),
   });
 }
