@@ -97,6 +97,8 @@ _Last updated: December 9, 2026_
 3. Vercel → culturepulse → Settings → Environment Variables → edit the **Preview** `DATABASE_URL` (the `-pooler` address) and `DIRECT_URL` (same address without `-pooler`) to the new branch's address and password. Leave Production alone.
 4. Redeploy the failed preview.
 
+**Preview settings drift (found Dec 9, 2026):** Vercel keeps separate copies of several settings for Preview, and they don't follow Production when you change it. On Dec 9 the Preview `DATABASE_URL` still pointed at the deleted Nov 9 database (only `DIRECT_URL` had been moved on Dec 1), and the Preview `RESEND_FROM` was still the Nov 7 test sender `onboarding@resent.dev` (a typo Resend rejects), so preview sites couldn't save data or send email. When you change a Production setting, check whether its Preview copy needs the same change. **A changed setting only takes effect after a redeploy.**
+
 A preview build can also fail once with `An error occurred in next/font`. That's the build failing to download Google Fonts; redeploying fixes it.
 
 ### Database changes now go through migrations
