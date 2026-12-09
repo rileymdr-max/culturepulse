@@ -43,6 +43,11 @@ _Last updated: December 9, 2026_
 - **Then:** let the waitlist know. Invite people one by one from Admin → Waitlist, or download the CSV and send one launch email.
 - To change the "January 2027" wording before then, edit `LAUNCH_LABEL` in `lib/launch.ts`.
 
+### Soon: get a culture-pulse.com inbox
+- **Right now:** the site *sends* from `hello@culture-pulse.com`, but the domain has no inbox (no MX record), so mail *to* any culture-pulse.com address bounces. Since Dec 9, 2026, replies to site emails go to rileymdr@gmail.com instead.
+- **Recommended:** Google Workspace through Squarespace (Domains → culture-pulse.com → Email), about $7–8/month: `meg@culture-pulse.com`, with `hello@` as a free alias. Squarespace adds the mail settings for you. The domain's current email rule (`v=spf1 -all`, meaning "this domain sends no mail itself") gets replaced during setup; that's expected and doesn't affect Resend.
+- **Then:** set `RESEND_REPLY_TO` in Vercel (Production and Preview) to the new address, redeploy, and send yourself a test. Or ask Claude to "switch site email replies to my new inbox".
+
 ### When waitlist follow-ups pick up: set up HubSpot (free CRM)
 - **Decided Dec 9, 2026:** start with the built-in waitlist (Admin → Waitlist), and add **HubSpot Free** once you're actively following up with **more than about 20 people**, or want to track deals (stages, emails, meeting notes) instead of just a list.
 - **Signs it's time:** you're keeping notes on leads somewhere else; you're losing track of who you emailed; a lead turns into a real sales conversation (proposal, pilot, Enterprise).

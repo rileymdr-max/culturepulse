@@ -15,13 +15,19 @@ function getResend(): Resend {
  * turn that into a thrown error: callers' try/catch then logs it.
  */
 async function sendEmail(message: CreateEmailOptions): Promise<void> {
-  const { error } = await getResend().emails.send(message);
+  const { error } = await getResend().emails.send({ replyTo: REPLY_TO, ...message });
   if (error) {
     throw new Error(`Resend rejected email "${message.subject}" from ${message.from}: ${error.name}: ${error.message}`);
   }
 }
 
 const FROM = env.RESEND_FROM ?? "CulturePulse <alerts@culturepulse.app>";
+/**
+ * Where replies go. culture-pulse.com has no inbox yet (no MX record), so
+ * without this a reply to any site email bounces. Set RESEND_REPLY_TO in
+ * Vercel to a culture-pulse.com address once one can receive mail.
+ */
+const REPLY_TO = env.RESEND_REPLY_TO ?? "rileymdr@gmail.com";
 const SITE_URL = (process.env.NEXTAUTH_URL || "https://www.culture-pulse.com").replace(/\/$/, "");
 const SIGNAL_BOARD_URL = `${SITE_URL}/dashboard/monitors`;
 
