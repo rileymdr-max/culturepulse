@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
       return paymentRequired(
         access.pickLimit === 0
           ? "Full library profiles come with every plan, or 3 with a Brand Culture Snapshot."
-          : `You've used all ${access.pickLimit} library picks. Swap one out or upgrade to Pro for the full library.`
+          : `You've used all ${access.pickLimit} library picks. Swap one out after 30 days, or upgrade for more picks.`
       );
     }
 

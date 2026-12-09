@@ -2,7 +2,7 @@
 
 How the site is built, where its data comes from, how the scores work, what it runs on, and how to change it.
 
-_Last updated: December 1, 2026_
+_Last updated: December 9, 2026_
 
 > **This is a living document.** Every change to the site should update the matching section here, and add a line to the [Change log](#9-change-log) at the bottom. Claude is instructed to do this automatically (see `CLAUDE.md`). No passwords or keys go in this file.
 
@@ -355,30 +355,36 @@ Code: `lib/plans.ts` (plans, Snapshot, sales link), `lib/plan-usage.ts` (countin
 
 | | Starter | Pro | Studio | Enterprise |
 |---|---|---|---|---|
-| Price / month | $299 | $899 | $2,500 | From $6,000, annual contract (sales call) |
-| Annual billing | $2,990/yr | $8,990/yr | $25,000/yr | In contract |
-| Brand slots | 1 | 3 | 10 | Unlimited |
-| Brands audited / month | 1 | 5 | 25 | Unlimited |
-| Library | 10 profiles you pick | Full | Full | Full + custom research |
-| Custom subcultures / month | – | 3 | 15 | Unlimited |
-| Active monitors | 3 | 10 | 50 | Unlimited |
-| Briefs / month | 5 | 30 | Unlimited | Unlimited |
+| Price / month | $349 | $1,195 | $3,500 | From $8,000, annual contract (sales call) |
+| Annual billing | $3,490/yr | $11,950/yr | $35,000/yr | In contract |
+| Brand slots | 1 | 3 | 7 | Unlimited |
+| Brands audited / month | 1 | 5 | 15 | Unlimited |
+| Re-run the same brand | Once a week | Once a week | Once a week | Once a day |
+| Library | 10 profiles you pick | 25 you pick | 50 you pick | Full + custom research |
+| Custom subcultures / month | – | 2 | 8 | Unlimited |
+| Active monitors | 3 | 10 | 25 | Unlimited |
+| Monitor refresh | Once a day | Twice a day | 4× a day | 4× a day |
+| Briefs / month | 5 | 30 | 100 | Unlimited |
 | Seats (incl. owner) | 1 | 3 | 10 | Unlimited |
-| Workspaces | – | 1 | 10 | Unlimited |
+| Workspaces | – | 1 | 7 | Unlimited |
 | Discover search, weekly digest, full acceleration scores | ✓ | ✓ | ✓ | ✓ |
 | Breakout alerts (Compare when it returns) | – | ✓ | ✓ | ✓ |
 | White-label branding | – | – | ✓ | ✓ |
 
 **How the limits work:**
 - **Brand slot:** each brand with a saved audit holds one. Re-auditing a brand you already have doesn't need a new slot. Removing a brand under "Your brands" on the Brand Audit page frees its slot.
-- **Brands audited / month:** the number of *different* brands audited this month. Re-runs of a brand already counted are free, but each brand can be re-run at most once every 24 hours (`BRAND_RERUN_HOURS` in `lib/plan-usage.ts`), because every run costs Apify and Claude.
-- **Library picks:** Starter picks 10 full profiles. A pick can be swapped out 30 days after it was added. Monitors and briefs only work on profiles the account can open.
+- **Brands audited / month:** the number of *different* brands audited this month. Re-runs of a brand already counted are free, but each brand can be re-run at most once a week (once a day on Enterprise; `auditRerunDays` in `lib/plans.ts`), because every run costs Apify and Claude.
+- **Monitor refresh:** how often each monitor may run (`monitorRunsPerDay`). The scheduled job fires every 6 hours and only runs monitors whose plan allows it; "Run all now" and a card's "Run now" follow the same rule (the button shows "Refreshed" until the next slot). The admin account is never held back.
+- **Only Enterprise is unlimited.** Write a fair-use number into each Enterprise contract (e.g. up to 100 monitors): 100 monitors at 4× a day is about $1,900/month of scraping.
+- **Library picks:** Starter picks 10 full profiles, Pro 25, Studio 50; only Enterprise opens the whole library. The demo account always sees the whole library. A pick can be swapped out 30 days after it was added. Monitors and briefs only work on profiles the account can open.
 - **Seats:** the owner plus everyone in, or invited to, workspaces they own. Each person counts once.
 - **Enterprise:** has no checkout. "Talk to us" opens the Calendly link (`SALES_URL`). After the contract is signed, set the account's plan by hand in Admin → Sign-ups (plan dropdown). The change shows up for them within about 30 seconds, with no need to sign out. Accounts paying through Stripe change plans in Stripe instead.
 - Studio's internal id is still `agency` (database + `STRIPE_PRICE_AGENCY`). Don't rename the id. Enterprise "API access" and "SSO" are advertised as "coming soon".
 - The admin account always gets Enterprise.
 
 **Brand Culture Snapshot ($499, one-time):** one Brand Audit credit, a PDF of the report (browser "Save as PDF"), and 3 library picks. If the buyer starts a plan within 30 days, Stripe takes $499 off the first payment, using the coupon in `STRIPE_COUPON_SNAPSHOT_CREDIT`. When the plan's own audits run out, Snapshot credits are used instead.
+
+**Why these prices (pricing v3, Dec 9, 2026):** fixed platform costs are about $330–410/month (§7), so one or two customers cover them. Even a customer who uses every limit costs at most about $33 (Starter), $164 (Pro) or $677 (Studio) a month to serve, so each plan keeps 81–91% after usage and Stripe fees. Monitors are the biggest cost (~$0.16 per run), then Brand Audit re-runs (~$1.50 each, estimated). Customers who signed up on older prices keep them until moved in Stripe.
 
 **Not built yet (planned):** paid add-ons (extra brand slot $99, or $79 on Studio; 5 extra audits $149; extra custom subculture $99).
 
@@ -493,8 +499,7 @@ Vercel deploys automatically. Watch it at vercel.com → culturepulse → Deploy
 - [ ] Set `MONITOR_AUTO_RUN = true` in `lib/monitor-schedule.ts`
 - [ ] Make library profiles majority real data: rebuild them from larger scrapes, keep only what the posts show, hide profiles without enough data (see MAINTENANCE-NOTES)
 - [ ] Stripe in live mode with real price ids
-- [ ] In Stripe, create: monthly prices Starter $299 / Pro $899 / Studio $2,500; annual prices $2,990 / $8,990 / $25,000; a one-time $499 "Brand Culture Snapshot" price; a $499-off "once" coupon. Put their ids in the Vercel settings listed in §7
-- [ ] Update the existing Pro price in Stripe from $799 to $899 (new price id)
+- [ ] In Stripe **live** mode, create: monthly prices Starter $349 / Pro $1,195 / Studio $3,500; annual prices $3,490 / $11,950 / $35,000; a one-time $499 "Brand Culture Snapshot" price; a $499-off "once" coupon. Put their ids in the Vercel settings listed in §7
 - [x] Hide Compare (done 2026-11-13; rebuild for subcultures later)
 - [ ] Look into the `Apify error 400` in the monitor job logs
 - [ ] Top up / set a budget alert on Apify and Anthropic
@@ -503,7 +508,7 @@ Vercel deploys automatically. Watch it at vercel.com → culturepulse → Deploy
 
 | Job | Schedule (UTC) | Status |
 |---|---|---|
-| `/api/monitors/run` | Every 6 hours | **Paused** since Nov 11, 2026 (fires, then skips). Run manually with "Run all now". |
+| `/api/monitors/run` | Every 6 hours (each monitor runs 1, 2 or 4× a day by plan) | **Paused** since Nov 11, 2026 (fires, then skips). Run manually with "Run all now". |
 | `/api/digest` | Mondays 08:00 | On |
 
 ---
@@ -514,6 +519,7 @@ Newest first. One line per change that affects anything in this playbook.
 
 | Date | Change |
 |---|---|
+| 2026-12-09 | **Pricing v3:** Starter $349, Pro $1,195, Studio $3,500 (7 brands, 15 audits, 25 monitors, 100 briefs, 7 workspaces), Enterprise from $8,000. Only Enterprise is unlimited; Pro and Studio now pick 25 / 50 library profiles. Monitors refresh once a day on Starter, twice on Pro, 4× on Studio and Enterprise. The same brand can be re-audited once a week (daily on Enterprise). Added the break-even notes to §6. |
 | 2026-12-01 | Top creators: a re-run now keeps a platform's existing creators when its scrape fails (e.g. a TikTok timeout) instead of wiping them. Instagram creator search no longer fails on names with punctuation (Tabletop "D&D", Women's Sports, Indie Hackers). |
 | 2026-12-01 | **Bluesky and Twitch added.** Bluesky runs in Discover search, monitors, the library refresh and Brand Audit. Claude checks every Bluesky post and drops off-topic and adult ones. Twitch shows live viewers and top streamers for subcultures that have a Twitch category (mostly gaming, e.g. Minecraft, Retro). Others skip it. Existing monitors that tracked all six platforms now track all eight. Monitors also now scrape only the platforms they track. |
 | 2026-12-01 | Homepage: new **Subculture Library** section (nav link "Library") showing what a profile's Top creators list looks like, using made-up example creators. It replaces the small Library card; the Briefs and Alerts cards remain. |

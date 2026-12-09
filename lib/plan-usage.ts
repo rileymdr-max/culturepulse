@@ -3,6 +3,7 @@
  * (see lib/plans.ts). Monthly limits use calendar months in UTC.
  */
 
+import { DEMO_EMAIL } from "@/lib/demo-policy";
 import { prisma, withDbRetry } from "@/lib/prisma";
 import {
   getEffectivePlan,
@@ -43,8 +44,13 @@ export async function listBrandsAuditedThisMonth(userId: string): Promise<string
   return rows.map((r) => r.subject ?? "");
 }
 
-/** Each run still costs scraping + Claude, so one brand can be re-run at most this often. */
-export const BRAND_RERUN_HOURS = 24;
+/**
+ * Each run still costs scraping + Claude, so one brand can be re-run at most
+ * once every `limits.auditRerunDays` (7 on self-serve plans, 1 on Enterprise).
+ */
+function rerunWaitLabel(days: number): string {
+  return days <= 1 ? "in the last day" : `in the last ${days} days`;
+}
 
 export async function countBriefsThisMonth(userId: string): Promise<number> {
   return withDbRetry(() =>
@@ -105,11 +111,15 @@ export async function checkBrandAudit(userId: string, plan: PlanId, handle: stri
     ),
   ]);
 
-  // Cost guard: the same brand at most once per BRAND_RERUN_HOURS.
-  const rerunAt = lastRun ? new Date(lastRun.createdAt.getTime() + BRAND_RERUN_HOURS * 60 * 60 * 1000) : null;
+  // Cost guard: the same brand at most once per `auditRerunDays`.
+  const rerunDays = Math.max(1, limits.auditRerunDays);
+  const rerunAt = lastRun ? new Date(lastRun.createdAt.getTime() + rerunDays * 24 * 60 * 60 * 1000) : null;
   if (rerunAt && rerunAt > new Date()) {
-    const when = rerunAt.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "UTC" });
-    return { ok: false, message: `@${brand} was audited in the last day. You can run it again after ${when} UTC.` };
+    const when = rerunAt.toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+    return {
+      ok: false,
+      message: `@${brand} was audited ${rerunWaitLabel(rerunDays)}. Your ${name} plan re-runs a brand ${rerunDays <= 1 ? "once a day" : "once a week"}; you can run it again after ${when} UTC.`,
+    };
   }
 
   const isNewBrand = !brands.includes(brand);
@@ -165,9 +175,11 @@ export async function getLibraryAccess(userId: string, plan: PlanId): Promise<Li
   const { libraryPicks } = getPlan(plan).limits;
   if (libraryPicks === -1) return { full: true, pickLimit: -1, pickedIds: [] };
   const [user, picks] = await Promise.all([
-    withDbRetry(() => prisma.user.findUnique({ where: { id: userId }, select: { bonusLibraryPicks: true } })),
+    withDbRetry(() => prisma.user.findUnique({ where: { id: userId }, select: { bonusLibraryPicks: true, email: true } })),
     withDbRetry(() => prisma.libraryPick.findMany({ where: { userId }, select: { subcultureId: true } })),
   ]);
+  // The read-only sales demo shows the whole library whatever its plan says.
+  if (user?.email === DEMO_EMAIL) return { full: true, pickLimit: -1, pickedIds: [] };
   return {
     full: false,
     pickLimit: libraryPicks + (user?.bonusLibraryPicks ?? 0),

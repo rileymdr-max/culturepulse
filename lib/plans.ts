@@ -2,7 +2,8 @@
  * Plan definitions, feature flags, and limit enforcement for CulturePulse.
  *
  * Plans scale on what a customer manages: brands (brand slots), library
- * access, seats and monthly usage. There is no free plan — a signed-in user
+ * picks, seats, monthly usage and how often monitors refresh. Only
+ * Enterprise has unlimited anything (pricing v3, Dec 2026). There is no free plan — a signed-in user
  * without a subscription ("free" in the database) can only browse library
  * teasers until they buy a plan or the one-time Brand Culture Snapshot.
  *
@@ -39,6 +40,10 @@ export interface Plan {
     weeklyDigest: boolean;
     breakoutAlerts: boolean;
     whiteLabel: boolean;
+    /** Automatic (and manual) runs per monitor per day: 1, 2 or 4. */
+    monitorRunsPerDay: number;
+    /** Days before the same brand can be audited again. */
+    auditRerunDays: number;
   };
   features: string[];
   /** Advertised but not built yet — shown as "coming soon". */
@@ -60,6 +65,8 @@ const NONE = {
   weeklyDigest: false,
   breakoutAlerts: false,
   whiteLabel: false,
+  monitorRunsPerDay: 1,
+  auditRerunDays: 7,
 };
 
 /**
@@ -81,7 +88,7 @@ export const PLANS: Record<PlanId, Plan> = {
     id: "starter",
     name: "Starter",
     tagline: "For a single brand or freelancer",
-    price: 299,
+    price: 349,
     stripePriceId: process.env.STRIPE_PRICE_STARTER ?? null,
     stripePriceIdAnnual: process.env.STRIPE_PRICE_STARTER_ANNUAL ?? null,
     limits: {
@@ -94,11 +101,13 @@ export const PLANS: Record<PlanId, Plan> = {
       discovery: true,
       accelerationScores: true,
       weeklyDigest: true,
+      monitorRunsPerDay: 1,
+      auditRerunDays: 7,
     },
     features: [
-      "1 brand, re-audit it daily",
+      "1 brand, re-audit it weekly",
       "10 library profiles you pick",
-      "3 active monitors",
+      "3 active monitors, refreshed daily",
       "5 content briefs / month",
       "Live Discover search",
       "Weekly digest email",
@@ -108,15 +117,15 @@ export const PLANS: Record<PlanId, Plan> = {
     id: "pro",
     name: "Pro",
     tagline: "For growing brands and boutique agencies",
-    price: 899,
+    price: 1195,
     stripePriceId: process.env.STRIPE_PRICE_PRO ?? null,
     stripePriceIdAnnual: process.env.STRIPE_PRICE_PRO_ANNUAL ?? null,
     limits: {
       ...NONE,
       brandSlots: 3,
       brandAudits: 5,
-      libraryPicks: -1,
-      customSubcultures: 3,
+      libraryPicks: 25,
+      customSubcultures: 2,
       monitors: 10,
       briefs: 30,
       seats: 3,
@@ -126,12 +135,14 @@ export const PLANS: Record<PlanId, Plan> = {
       accelerationScores: true,
       weeklyDigest: true,
       breakoutAlerts: true,
+      monitorRunsPerDay: 2,
+      auditRerunDays: 7,
     },
     features: [
       "3 brands at a time, 5 audited / month",
-      "Full subculture library",
-      "3 custom subcultures / month",
-      "10 active monitors",
+      "25 library profiles you pick",
+      "2 custom subcultures / month",
+      "10 active monitors, refreshed twice a day",
       "30 content briefs / month",
       "3 seats",
       "Breakout alerts",
@@ -141,33 +152,35 @@ export const PLANS: Record<PlanId, Plan> = {
     id: "agency",
     name: "Studio",
     tagline: "For agencies running many clients",
-    price: 2500,
+    price: 3500,
     stripePriceId: process.env.STRIPE_PRICE_AGENCY ?? null,
     stripePriceIdAnnual: process.env.STRIPE_PRICE_AGENCY_ANNUAL ?? null,
     limits: {
       ...NONE,
-      brandSlots: 10,
-      brandAudits: 25,
-      libraryPicks: -1,
-      customSubcultures: 15,
-      monitors: 50,
-      briefs: -1,
+      brandSlots: 7,
+      brandAudits: 15,
+      libraryPicks: 50,
+      customSubcultures: 8,
+      monitors: 25,
+      briefs: 100,
       seats: 10,
-      workspaces: 10,
+      workspaces: 7,
       discovery: true,
       analysisTools: true,
       accelerationScores: true,
       weeklyDigest: true,
       breakoutAlerts: true,
       whiteLabel: true,
+      monitorRunsPerDay: 4,
+      auditRerunDays: 7,
     },
     features: [
-      "10 brands at a time, 25 audited / month",
-      "Full library + new profiles first",
-      "15 custom subcultures / month",
-      "50 active monitors",
-      "Unlimited content briefs",
-      "10 seats + client workspaces",
+      "7 brands at a time, 15 audited / month",
+      "50 library profiles you pick",
+      "8 custom subcultures / month",
+      "25 active monitors, refreshed 4× a day",
+      "100 content briefs / month",
+      "10 seats + 7 client workspaces",
       "White-label branding",
     ],
   },
@@ -175,7 +188,7 @@ export const PLANS: Record<PlanId, Plan> = {
     id: "enterprise",
     name: "Enterprise",
     tagline: "For large agencies and holding companies",
-    price: 6000,
+    price: 8000,
     stripePriceId: null,
     stripePriceIdAnnual: null,
     salesLed: true,
@@ -194,11 +207,14 @@ export const PLANS: Record<PlanId, Plan> = {
       weeklyDigest: true,
       breakoutAlerts: true,
       whiteLabel: true,
+      monitorRunsPerDay: 4,
+      auditRerunDays: 1,
     },
     features: [
-      "Unlimited brands and audits",
+      "Unlimited brands, re-audit daily",
+      "The full library, every new profile included",
       "Custom subculture research",
-      "Unlimited seats and workspaces",
+      "Unlimited monitors, seats and workspaces",
       "Dedicated strategist",
       "Quarterly culture report",
       "Annual contract",
@@ -242,6 +258,11 @@ export const SNAPSHOT = {
 export const SALES_URL = "https://calendly.com/rileymdr/30min";
 
 const ADMIN_EMAIL = "rileymdr@gmail.com";
+
+/** The site owner's account: always Enterprise, and exempt from run-frequency limits for testing. */
+export function isAdminEmail(email: string | null | undefined): boolean {
+  return email === ADMIN_EMAIL;
+}
 
 /** Returns the top plan for the admin user so all plan checks pass at every layer. */
 export function getEffectivePlan(email: string | null | undefined, dbPlan: string): PlanId {
@@ -292,6 +313,30 @@ export function hasAnalysisTools(userPlan: string): boolean {
 
 export function hasFullLibrary(userPlan: string): boolean {
   return getPlan(userPlan).limits.libraryPicks === -1;
+}
+
+/** Hours between runs of one monitor on this plan (24 / runs per day). */
+export function monitorIntervalHours(userPlan: string): number {
+  return 24 / Math.max(1, getPlan(userPlan).limits.monitorRunsPerDay);
+}
+
+/**
+ * The cron fires every 6 hours, a few seconds either side, so a monitor whose
+ * interval has *nearly* passed counts as due. Without this slack a 12-hour
+ * monitor run at 00:00:05 would miss the 12:00:02 run and wait until 18:00.
+ */
+const MONITOR_DUE_SLACK_MS = 30 * 60_000;
+
+/** When a monitor may next run on this plan (null = now). */
+export function nextMonitorRunAt(lastRunAt: Date | string | null, userPlan: string): Date | null {
+  if (!lastRunAt) return null;
+  const last = new Date(lastRunAt).getTime();
+  return new Date(last + monitorIntervalHours(userPlan) * 3_600_000 - MONITOR_DUE_SLACK_MS);
+}
+
+export function monitorRefreshLabel(userPlan: string): string {
+  const n = getPlan(userPlan).limits.monitorRunsPerDay;
+  return n <= 1 ? "once a day" : n === 2 ? "twice a day" : `${n}× a day`;
 }
 
 export function canCreateWorkspace(userPlan: string, currentWorkspaceCount: number): boolean {

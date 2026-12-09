@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
       const { name, limits } = getPlan(plan);
       return paymentRequired(
         limits.monitors === 0
-          ? "Monitors are included on every plan, from Starter at $299/mo."
+          ? "Monitors are included on every plan, from Starter at $349/mo."
           : `You've reached the ${limits.monitors}-monitor limit on your ${name} plan. Upgrade to add more monitors.`
       );
     }
