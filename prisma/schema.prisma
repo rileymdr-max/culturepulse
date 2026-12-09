@@ -382,3 +382,29 @@ model UsageEvent {
 
   @@index([userId, kind, createdAt])
 }
+
+// ─── Waitlist ────────────────────────────────────────────────────────────────
+// Pre-launch "request early access" sign-ups. No account or password: the
+// admin reviews them in Admin → Waitlist and invites people in by email.
+
+model WaitlistEntry {
+  id          String    @id @default(cuid())
+  name        String
+  email       String    @unique // stored lowercase
+  company     String?
+  role        String?
+  useCase     String?
+  /// Plan they clicked on the pricing section (starter | pro | agency | enterprise | snapshot)
+  planInterest String?
+  /// Where they came from: utm_source or ?ref= on the waitlist link (e.g. "linkedin")
+  source      String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  /// Set when the admin sends an invite; the token goes in the invite link.
+  invitedAt   DateTime?
+  inviteToken String?   @unique
+  /// Set when they create their account from the invite.
+  joinedAt    DateTime?
+
+  @@index([createdAt])
+}

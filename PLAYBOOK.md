@@ -53,9 +53,9 @@ It's organised in five layers:
 | Brand Audit | `/dashboard/brand-audit` | Enter a brand's social handles → its "subculture DNA" + new discoveries. "Your brands" lists saved brands (removing one frees a brand slot); "Download PDF" prints the report |
 | Audience | `/dashboard/audience` | Audience overlap by handle (shares the Brand Audit allowance) |
 | Compare | `/dashboard/compare` | **Hidden for now.** Removed from the nav and the Pro plan list; the page still exists but nothing links to it. Plan: rebuild it to compare subcultures from the Library (see MAINTENANCE-NOTES) |
-| Billing / Workspace / Admin | `/dashboard/billing`, `/workspace`, `/admin` | Plan, usage, Snapshot purchase; team and branding; sign-up approvals and setting plans by hand |
+| Billing / Workspace / Admin | `/dashboard/billing`, `/workspace`, `/admin` | Plan, usage, Snapshot purchase; team and branding; **Waitlist** (early-access requests: invite, remove, download CSV), sign-up approvals and setting plans by hand |
 
-Public pages: homepage `/` (sections: hero, demo video, how it works, Audience Audit, Subculture Library with example top creators, briefs + alerts, pricing), `/login`, `/register`, `/onboarding` (2 steps: brand-handle audit → results; accounts with no plan and no Snapshot first choose between buying a Snapshot and seeing plans), `/join/[token]` (workspace invites).
+Public pages: homepage `/` (sections: hero, demo video, how it works, Audience Audit, Subculture Library with example top creators, briefs + alerts, pricing), `/waitlist` ("Request early access" form, used while sign-ups are closed; see §6), `/login`, `/register`, `/onboarding` (2 steps: brand-handle audit → results; accounts with no plan and no Snapshot first choose between buying a Snapshot and seeing plans), `/join/[token]` (workspace invites).
 
 ---
 
@@ -68,12 +68,12 @@ Public pages: homepage `/` (sections: hero, demo video, how it works, Audience A
 | Framework | **Next.js 14** (App Router), TypeScript | Pages in `app/`, API routes in `app/api/` |
 | Styling | Tailwind CSS + our own UI components (`components/ui`) | **F2 brand**: paper #F2EDE3, ink #111110, green #0B6B45, mint, yellow, lilac; Anton / DM Sans / JetBrains Mono; ink outlines with offset shadows. No blue/orange. Tokens in `app/globals.css`, recipes in `components/marketing/brand.tsx` |
 | Database | **PostgreSQL on Neon**, via **Prisma** | Schema in `prisma/schema.prisma`; changes go through `prisma/migrations/` |
-| Login | **NextAuth** (email + password, JWT sessions) | New sign-ups need admin approval; one-click read-only demo account |
+| Login | **NextAuth** (email + password, JWT sessions) | Before launch, accounts are invite-only (waitlist, §6); new sign-ups need admin approval; one-click read-only demo account |
 | Hosting | **Vercel** (Pro) | Every push to `main` deploys production; other branches get preview links |
 | Scheduled jobs | **Vercel Cron** (`vercel.json`) | Monitors every 6h, weekly digest Mondays 08:00 UTC |
 | Scraping | **Apify** actors | See §3 |
 | AI | **Anthropic Claude** (`claude-opus-5-5`) | See §4 |
-| Email | **Resend** from `hello@culture-pulse.com` | Breakout alerts, weekly digest, sign-up approvals |
+| Email | **Resend** from `hello@culture-pulse.com` | Breakout alerts, weekly digest, sign-up approvals, waitlist confirmations and invites |
 | Payments | **Stripe** | Checkout, customer portal, webhook in `app/api/billing/` |
 | Charts | Recharts | |
 | Data fetching in the browser | TanStack Query (`hooks/`) | |
@@ -104,7 +104,7 @@ Browser page (app/dashboard/...)
 
 ### Key database tables
 
-`User` (with `plan`, `approvedAt`), `Subculture` (profiles; `status` = draft/approved/archived, `demoVisible` = whether demo sessions can see it, defaults true), `Monitor` (`demoVisible` defaults false — admin curates which monitors sync to demo), `ContentBrief` (`demoVisible` defaults false), `MonitorSnapshot` (one row per platform per run: post count, engagement, top posts), `AuditLog` (one row per brand audit run, stored JSON result; `demoVisible` defaults false), `SavedSearch`, `TrackedCommunity`, workspace/organisation tables.
+`User` (with `plan`, `approvedAt`), `Subculture` (profiles; `status` = draft/approved/archived, `demoVisible` = whether demo sessions can see it, defaults true), `Monitor` (`demoVisible` defaults false — admin curates which monitors sync to demo), `ContentBrief` (`demoVisible` defaults false), `MonitorSnapshot` (one row per platform per run: post count, engagement, top posts), `AuditLog` (one row per brand audit run, stored JSON result; `demoVisible` defaults false), `SavedSearch`, `TrackedCommunity`, `WaitlistEntry` (early-access requests: name, email, company, role, use case, plan interest, source; `invitedAt` / `joinedAt`), workspace/organisation tables.
 
 ### Mock data
 
@@ -389,7 +389,12 @@ Code: `lib/plans.ts` (plans, Snapshot, sales link), `lib/plan-usage.ts` (countin
 **Not built yet (planned):** paid add-ons (extra brand slot $99, or $79 on Studio; 5 extra audits $149; extra custom subculture $99).
 
 **Accounts:**
-- **Sign-up approval:** new users can't sign in until approved in Admin → Sign-ups. Workspace invitees and the admin are auto-approved.
+- **Pre-launch waitlist (since Dec 9, 2026):** sign-ups are **closed** until launch (January 2027). Every "Get started" / "Choose plan" button on the public site goes to `/waitlist` instead, a short form (name, work email, company, role, optional "what would you use it for"). No account or password is created.
+  - **What happens on submit:** the person gets a "You're on the list" email; you get an alert email with their details. Clicking a plan's button adds that plan to their entry, and `?utm_source=linkedin` (or `?ref=…`) on the link you post is saved as their source. Sending the form again with the same email updates the entry quietly. A hidden field catches bots, and each visitor gets 5 tries a minute.
+  - **Letting someone in:** Admin → **Waitlist** → **Invite**. They get an email with a personal link (`/register?invite=…`) that prefills their name and email; the account they create is approved straight away. The link works once. The admin screen also shows the link with a **Copy link** button, to send it yourself (e.g. in a LinkedIn message). **Download CSV** exports the list (for HubSpot or a spreadsheet).
+  - **Who can still create accounts while closed:** waitlist invitees, people with a pending workspace invite (via their `/join/…` link → "Create your account"), and the admin. Everyone else who reaches `/register` is pointed to the waitlist.
+  - **The switch:** the Vercel setting `NEXT_PUBLIC_SIGNUPS_OPEN`. Unset (or anything but `true`) = closed. At launch set it to `true` and redeploy: buttons go back to "Get started" → `/register` with admin approval as below. Code: `lib/launch.ts` (also holds the "January 2027" label).
+- **Sign-up approval:** new users can't sign in until approved in Admin → Sign-ups. Workspace invitees, waitlist invitees and the admin are auto-approved.
 - **Demo account** (`demo@culture-pulse.com`, "Explore the platform" button): read-only snapshot of the admin account's curated data. It can't trigger Apify or Claude, so it costs nothing. Any new read-only page must be added to the allowlist in `lib/demo-policy.ts` or it breaks for demo visitors.
   - **Curation:** in Admin → Demo, toggle which monitors, briefs, and audit runs appear in the demo (Eye/EyeOff per item). Click "Update demo now" to push your selections — the demo only updates when you do this (no longer auto-refreshes hourly). `demoVisible` defaults to `false` for new items so nothing leaks in by accident.
   - **What it shows:** only items flagged `demoVisible=true` on the source account are copied. Subcultures have a separate `demoVisible` toggle in Admin → Subculture Library (defaults `true`; approved + demoVisible entries only).
@@ -418,7 +423,9 @@ What the project runs on. **Check the actual plan and billing in each dashboard*
 | **Remotion** | Builds the demo video (sibling folder `culturepulse-demo-video`) | Free software | — | — |
 | **Upstash Redis** (optional) | Rate limiting across servers | Not currently set up; app uses in-memory limits | upstash.com | `UPSTASH_REDIS_REST_URL/TOKEN` |
 
-Other required Vercel settings: `NEXTAUTH_SECRET` (login), `CRON_SECRET` (locks the scheduled jobs), `DEMO_SOURCE_EMAIL` (optional, which account the demo copies).
+Other required Vercel settings: `NEXTAUTH_SECRET` (login), `CRON_SECRET` (locks the scheduled jobs), `DEMO_SOURCE_EMAIL` (optional, which account the demo copies), `NEXT_PUBLIC_SIGNUPS_OPEN` (leave unset until launch; `true` opens sign-ups, §6).
+
+**Planned, not set up yet: HubSpot (free CRM).** For following up with waitlist leads once there are more than about 20 active conversations. Until then the waitlist lives in Admin → Waitlist. See MAINTENANCE-NOTES for when and how.
 
 **Not used / not needed:** official Reddit, X, TikTok, Instagram and Facebook API keys (Apify replaces them); Vercel KV/Postgres.
 
@@ -503,6 +510,9 @@ Vercel deploys automatically. Watch it at vercel.com → culturepulse → Deploy
 - [x] Hide Compare (done 2026-11-13; rebuild for subcultures later)
 - [ ] Look into the `Apify error 400` in the monitor job logs
 - [ ] Top up / set a budget alert on Apify and Anthropic
+- [ ] Open sign-ups: set `NEXT_PUBLIC_SIGNUPS_OPEN = true` in Vercel (Production) and redeploy (§6)
+- [ ] Email the waitlist that CulturePulse is open (invite the rest from Admin → Waitlist, or download the CSV for a launch email)
+- [ ] Decide whether HubSpot is needed yet (see MAINTENANCE-NOTES)
 
 ### 8.4 Current state of scheduled jobs
 
@@ -519,6 +529,7 @@ Newest first. One line per change that affects anything in this playbook.
 
 | Date | Change |
 |---|---|
+| 2026-12-09 | **Pre-launch waitlist:** sign-ups are closed until January. The site's "Get started" buttons now say "Request early access" and go to a short form at `/waitlist`; nobody gets an account without an invite. New **Admin → Waitlist** tab to invite people (personal link, auto-approved), remove them, or download a CSV. Turn sign-ups back on with the `NEXT_PUBLIC_SIGNUPS_OPEN` setting. HubSpot noted as the CRM to add later. |
 | 2026-12-09 | **Pricing v3:** Starter $349, Pro $1,195, Studio $3,500 (7 brands, 15 audits, 25 monitors, 100 briefs, 7 workspaces), Enterprise from $8,000. Only Enterprise is unlimited; Pro and Studio now pick 25 / 50 library profiles. Monitors refresh once a day on Starter, twice on Pro, 4× on Studio and Enterprise. The same brand can be re-audited once a week (daily on Enterprise). Added the break-even notes to §6. |
 | 2026-12-01 | Top creators: a re-run now keeps a platform's existing creators when its scrape fails (e.g. a TikTok timeout) instead of wiping them. Instagram creator search no longer fails on names with punctuation (Tabletop "D&D", Women's Sports, Indie Hackers). |
 | 2026-12-01 | **Bluesky and Twitch added.** Bluesky runs in Discover search, monitors, the library refresh and Brand Audit. Claude checks every Bluesky post and drops off-topic and adult ones. Twitch shows live viewers and top streamers for subcultures that have a Twitch category (mostly gaming, e.g. Minecraft, Retro). Others skip it. Existing monitors that tracked all six platforms now track all eight. Monitors also now scrape only the platforms they track. |

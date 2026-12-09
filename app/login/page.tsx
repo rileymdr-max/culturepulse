@@ -2,12 +2,14 @@
 
 import { Suspense, useState } from "react";
 import { signIn } from "next-auth/react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BTN_GO, INPUT, LABEL } from "@/components/marketing/brand";
 import { AuthShell, FormNotice } from "@/components/marketing/auth-shell";
 import { PENDING_APPROVAL_ERROR } from "@/lib/approval";
+import { SIGNUPS_OPEN, SIGNUP_HREF } from "@/lib/launch";
 
 function LoginForm() {
   const router = useRouter();
@@ -49,8 +51,19 @@ function LoginForm() {
     }
   }
 
+  const teamInvite = callbackUrl.startsWith("/join/");
+
   return (
     <>
+      {teamInvite && !justRegistered && (
+        <p className="mb-5 rounded-lg bg-[#C7F2D9] px-3.5 py-2.5 text-sm">
+          You&rsquo;ve been invited to a workspace. New to CulturePulse?{" "}
+          <Link href={`/register?callbackUrl=${encodeURIComponent(callbackUrl)}`} className="font-bold underline">
+            Create your account
+          </Link>
+          .
+        </p>
+      )}
       {justRegistered && !error && (
         <FormNotice tone="success">Your account is ready. Sign in to get started.</FormNotice>
       )}
@@ -115,8 +128,8 @@ export default function LoginPage() {
       title="Welcome back"
       subtitle="Sign in to your Signal Board."
       switchPrompt="New to CulturePulse?"
-      switchHref="/register"
-      switchLabel="Create an account"
+      switchHref={SIGNUP_HREF}
+      switchLabel={SIGNUPS_OPEN ? "Create an account" : "Request early access"}
     >
       <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-[#F2EDE3]" />}>
         <LoginForm />

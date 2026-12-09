@@ -288,3 +288,77 @@ export async function sendAccountApproved(payload: { toEmail: string; toName: st
     ),
   });
 }
+
+// ─── Waitlist ─────────────────────────────────────────────────────────────────
+
+/** Confirms to a visitor that they're on the pre-launch waitlist. */
+export async function sendWaitlistConfirmation(payload: { toEmail: string; toName: string; launchLabel: string }): Promise<void> {
+  const first = payload.toName.split(" ")[0];
+  await getResend().emails.send({
+    from: FROM,
+    to: payload.toEmail,
+    subject: "You're on the CulturePulse early-access list",
+    html: simpleEmailHtml(
+      `You're on the list, ${escHtml(first)}`,
+      [
+        `Thanks for your interest in CulturePulse. We open in ${escHtml(payload.launchLabel)} and are bringing people in a few at a time.`,
+        "We'll be in touch personally with your invite. In the meantime, you can watch the demo or book a walkthrough.",
+      ],
+      { label: "See how it works", href: `${SITE_URL}/#demo` },
+      "Early access"
+    ),
+  });
+}
+
+/** Tells the admin someone joined the waitlist. */
+export async function sendWaitlistAlert(payload: {
+  toEmail: string;
+  name: string;
+  email: string;
+  company?: string | null;
+  role?: string | null;
+  planInterest?: string | null;
+  source?: string | null;
+  useCase?: string | null;
+}): Promise<void> {
+  const facts = [
+    payload.company && `Company: ${escHtml(payload.company)}`,
+    payload.role && `Role: ${escHtml(payload.role)}`,
+    payload.planInterest && `Interested in: ${escHtml(payload.planInterest)}`,
+    payload.source && `Came from: ${escHtml(payload.source)}`,
+  ].filter(Boolean) as string[];
+  await getResend().emails.send({
+    from: FROM,
+    to: payload.toEmail,
+    subject: `Waitlist: ${payload.name}${payload.company ? ` (${payload.company})` : ""}`,
+    html: simpleEmailHtml(
+      "New early-access request",
+      [
+        `<strong>${escHtml(payload.name)}</strong> (${escHtml(payload.email)}) joined the waitlist.`,
+        ...(facts.length ? [facts.join("<br>")] : []),
+        ...(payload.useCase ? [`&ldquo;${escHtml(payload.useCase)}&rdquo;`] : []),
+      ],
+      { label: "Open the waitlist", href: `${SITE_URL}/dashboard/admin?tab=waitlist` },
+      "Waitlist"
+    ),
+  });
+}
+
+/** Sends a waitlist member their personal link to create an account. */
+export async function sendWaitlistInvite(payload: { toEmail: string; toName: string; token: string }): Promise<void> {
+  const first = payload.toName.split(" ")[0];
+  await getResend().emails.send({
+    from: FROM,
+    to: payload.toEmail,
+    subject: "Your CulturePulse early access is ready",
+    html: simpleEmailHtml(
+      `You're in, ${escHtml(first)}`,
+      [
+        "Your early-access spot for CulturePulse is ready. Use the button below to create your account. It's set up for you, so there's no waiting for approval.",
+        "This link is just for you; please don't forward it.",
+      ],
+      { label: "Create your account", href: `${SITE_URL}/register?invite=${encodeURIComponent(payload.token)}` },
+      "Early access"
+    ),
+  });
+}
